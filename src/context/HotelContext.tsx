@@ -1424,7 +1424,7 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
 
   const syncStarterHotelData = useCallback(async () => {
     if (!isStaffAuthorized) {
-      notify('Sign in as staff/admin to sync starter hotel rooms to Firestore.', 'amber');
+      notify('Sign in as staff/admin to save starter hotel rooms locally.', 'amber');
       return;
     }
     try {
@@ -1474,9 +1474,9 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
         });
       }
       await batch.commit();
-      notify('Starter Hotel rooms, types, public showcase & FX rates synced to Firestore!');
+      notify('Starter Hotel rooms, types, public showcase & FX rates saved locally!');
     } catch {
-      notify('Could not sync starter hotel data (deploy Firestore rules first).', 'crimson');
+      notify('Could not save starter hotel data to local storage.', 'crimson');
     }
   }, [isStaffAuthorized, notify]);
 

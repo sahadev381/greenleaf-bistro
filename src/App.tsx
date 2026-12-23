@@ -1,40 +1,98 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { RestaurantProvider, useRestaurant } from './context/RestaurantContext';
 import { HotelProvider } from './context/HotelContext';
 import { StorefrontView } from './components/StorefrontView';
-import { TableQrOrderView } from './components/TableQrOrderView';
-import { RoomQrGuestView } from './components/RoomQrGuestView';
-import { OrderTrackingView } from './components/OrderTrackingView';
-import { FeedbackView } from './components/FeedbackView';
 import { OperationsLoginGate } from './components/OperationsLoginGate';
 import { OperationsShell } from './components/OperationsShell';
-import { OrgDashboardView } from './components/OrgDashboardView';
-import { SalesView } from './components/SalesView';
-import { PurchasesView } from './components/PurchasesView';
-import { CustomersView } from './components/CustomersView';
-import { SuppliersView } from './components/SuppliersView';
-import { FrontpageBuilderView } from './components/FrontpageBuilderView';
-import { TeamRolesView } from './components/TeamRolesView';
-import { SettingsHubView } from './components/SettingsHubView';
-import { ExcelWorkbookView } from './components/ExcelWorkbookView';
-import { PosView } from './components/PosView';
-import { KdsView } from './components/KdsView';
-import { AccountingView } from './components/AccountingView';
-import { QrStudioView } from './components/QrStudioView';
-import { StaffAlertsView } from './components/StaffAlertsView';
-import { FloorMapView } from './components/FloorMapView';
-import { WastageInventoryView } from './components/WastageInventoryView';
-import { StaffHrView } from './components/StaffHrView';
-import { BranchesView } from './components/BranchesView';
-import { HotelFrontDeskView } from './components/HotelFrontDeskView';
-import { HotelHousekeepingView } from './components/HotelHousekeepingView';
-import { HotelNightAuditView } from './components/HotelNightAuditView';
-import { HotelKycRegisterView } from './components/HotelKycRegisterView';
-import { HotelBanquetView } from './components/HotelBanquetView';
-import { HotelRoomQrView } from './components/HotelRoomQrView';
 import type { AppView } from './types';
+
+// Code-split every non-initial view so the storefront bundle stays small.
+const TableQrOrderView = lazy(() =>
+  import('./components/TableQrOrderView').then((m) => ({ default: m.TableQrOrderView }))
+);
+const RoomQrGuestView = lazy(() =>
+  import('./components/RoomQrGuestView').then((m) => ({ default: m.RoomQrGuestView }))
+);
+const OrderTrackingView = lazy(() =>
+  import('./components/OrderTrackingView').then((m) => ({ default: m.OrderTrackingView }))
+);
+const FeedbackView = lazy(() =>
+  import('./components/FeedbackView').then((m) => ({ default: m.FeedbackView }))
+);
+const OrgDashboardView = lazy(() =>
+  import('./components/OrgDashboardView').then((m) => ({ default: m.OrgDashboardView }))
+);
+const SalesView = lazy(() => import('./components/SalesView').then((m) => ({ default: m.SalesView })));
+const PurchasesView = lazy(() =>
+  import('./components/PurchasesView').then((m) => ({ default: m.PurchasesView }))
+);
+const CustomersView = lazy(() =>
+  import('./components/CustomersView').then((m) => ({ default: m.CustomersView }))
+);
+const SuppliersView = lazy(() =>
+  import('./components/SuppliersView').then((m) => ({ default: m.SuppliersView }))
+);
+const FrontpageBuilderView = lazy(() =>
+  import('./components/FrontpageBuilderView').then((m) => ({ default: m.FrontpageBuilderView }))
+);
+const TeamRolesView = lazy(() =>
+  import('./components/TeamRolesView').then((m) => ({ default: m.TeamRolesView }))
+);
+const SettingsHubView = lazy(() =>
+  import('./components/SettingsHubView').then((m) => ({ default: m.SettingsHubView }))
+);
+const ExcelWorkbookView = lazy(() =>
+  import('./components/ExcelWorkbookView').then((m) => ({ default: m.ExcelWorkbookView }))
+);
+const PosView = lazy(() => import('./components/PosView').then((m) => ({ default: m.PosView })));
+const KdsView = lazy(() => import('./components/KdsView').then((m) => ({ default: m.KdsView })));
+const AccountingView = lazy(() =>
+  import('./components/AccountingView').then((m) => ({ default: m.AccountingView }))
+);
+const QrStudioView = lazy(() =>
+  import('./components/QrStudioView').then((m) => ({ default: m.QrStudioView }))
+);
+const StaffAlertsView = lazy(() =>
+  import('./components/StaffAlertsView').then((m) => ({ default: m.StaffAlertsView }))
+);
+const FloorMapView = lazy(() =>
+  import('./components/FloorMapView').then((m) => ({ default: m.FloorMapView }))
+);
+const WastageInventoryView = lazy(() =>
+  import('./components/WastageInventoryView').then((m) => ({ default: m.WastageInventoryView }))
+);
+const StaffHrView = lazy(() =>
+  import('./components/StaffHrView').then((m) => ({ default: m.StaffHrView }))
+);
+const BranchesView = lazy(() =>
+  import('./components/BranchesView').then((m) => ({ default: m.BranchesView }))
+);
+const HotelFrontDeskView = lazy(() =>
+  import('./components/HotelFrontDeskView').then((m) => ({ default: m.HotelFrontDeskView }))
+);
+const HotelHousekeepingView = lazy(() =>
+  import('./components/HotelHousekeepingView').then((m) => ({ default: m.HotelHousekeepingView }))
+);
+const HotelNightAuditView = lazy(() =>
+  import('./components/HotelNightAuditView').then((m) => ({ default: m.HotelNightAuditView }))
+);
+const HotelKycRegisterView = lazy(() =>
+  import('./components/HotelKycRegisterView').then((m) => ({ default: m.HotelKycRegisterView }))
+);
+const HotelBanquetView = lazy(() =>
+  import('./components/HotelBanquetView').then((m) => ({ default: m.HotelBanquetView }))
+);
+const HotelRoomQrView = lazy(() =>
+  import('./components/HotelRoomQrView').then((m) => ({ default: m.HotelRoomQrView }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="min-h-[40vh] grid place-items-center text-sm text-[#4B5B54]">Loading…</div>
+  );
+}
 
 function ToastRegion() {
   const { toasts, dismissToast } = useRestaurant();
@@ -123,11 +181,13 @@ function AppRouter() {
   if (view === 'table_qr') {
     return (
       <>
-        <TableQrOrderView
-          tableNumber={tableNumber}
-          onChangeTable={setTableNumber}
-          onNavigate={handleNavigate}
-        />
+        <Suspense fallback={<ViewFallback />}>
+          <TableQrOrderView
+            tableNumber={tableNumber}
+            onChangeTable={setTableNumber}
+            onNavigate={handleNavigate}
+          />
+        </Suspense>
         <ToastRegion />
       </>
     );
@@ -136,7 +196,9 @@ function AppRouter() {
   if (view === 'room_qr') {
     return (
       <>
-        <RoomQrGuestView roomNumber={roomNumber} />
+        <Suspense fallback={<ViewFallback />}>
+          <RoomQrGuestView roomNumber={roomNumber} />
+        </Suspense>
         <ToastRegion />
       </>
     );
@@ -145,7 +207,9 @@ function AppRouter() {
   if (view === 'track') {
     return (
       <>
-        <OrderTrackingView initialOrderId={trackOrderId} onNavigate={handleNavigate} />
+        <Suspense fallback={<ViewFallback />}>
+          <OrderTrackingView initialOrderId={trackOrderId} onNavigate={handleNavigate} />
+        </Suspense>
         <ToastRegion />
       </>
     );
@@ -154,7 +218,9 @@ function AppRouter() {
   if (view === 'feedback') {
     return (
       <>
-        <FeedbackView orderNumber={feedbackOrderNumber} onNavigate={handleNavigate} />
+        <Suspense fallback={<ViewFallback />}>
+          <FeedbackView orderNumber={feedbackOrderNumber} onNavigate={handleNavigate} />
+        </Suspense>
         <ToastRegion />
       </>
     );
@@ -173,6 +239,7 @@ function AppRouter() {
   return (
     <>
       <OperationsShell activeView={view} onNavigate={handleNavigate}>
+        <Suspense fallback={<ViewFallback />}>
         {view === 'dashboard' && <OrgDashboardView onNavigate={handleNavigate} />}
         {view === 'sales' && <SalesView />}
         {view === 'purchases' && <PurchasesView />}
@@ -202,6 +269,7 @@ function AppRouter() {
         {view === 'hotel_kyc_register' && <HotelKycRegisterView />}
         {view === 'hotel_banquet' && <HotelBanquetView />}
         {view === 'hotel_qr' && <HotelRoomQrView />}
+        </Suspense>
       </OperationsShell>
       <ToastRegion />
     </>

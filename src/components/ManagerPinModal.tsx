@@ -25,7 +25,8 @@ export function ManagerPinModal({
     setPin(next);
     setError('');
     if (next.length === 4) {
-      if (next === (expectedPin || '1234')) {
+      // Fail closed: no configured PIN means no approval, never a default PIN.
+      if (expectedPin.length > 0 && next === expectedPin) {
         onSuccess();
       } else {
         setError('Invalid PIN. Try again.');

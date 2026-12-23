@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { CloudUpload, Download, Save, ShieldCheck, Wifi } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CloudUpload, Download, Save, ShieldCheck, Upload, Wifi } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useRestaurant } from '../context/RestaurantContext';
 import { useHotel } from '../context/HotelContext';
+import { downloadDatabaseBackup, importDatabaseJson } from '../firebase';
 import { exportRestaurantWorkbook } from '../utils/excelEngine';
 import {
   adToBs,
@@ -143,6 +144,21 @@ export function SettingsHubView() {
     notify('Exported 29-sheet unified Restaurant + Hotel Excel workbook (.xlsx).');
   };
 
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleRestoreJson = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const count = importDatabaseJson(text);
+      notify(`Restored full database backup (${count} collections).`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Restore failed.', 'crimson');
+    } finally {
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
+    }
+  };
+
   const cbmsInvoices = orders.filter((o) => o.status !== 'cancelled');
 
   const handleExportCbmsQueue = () => {
@@ -238,16 +254,46 @@ export function SettingsHubView() {
             </div>
 
             <div className="pt-5 border-t border-[#DCE3DF]">
-              <h3 className="font-display text-base font-bold text-[#121A16] mb-1">Sync Starter Organization Data</h3>
+              <h3 className="font-display text-base font-bold text-[#121A16] mb-1">Full JSON Database Backup</h3>
               <p className="text-[#4B5B54] mb-4">
-                Initialize or restore sample menu dishes, modifiers, recipes, suppliers, purchase orders, customers, coupons, and frontpage settings in Firestore.
+                Complete snapshot of every collection — orders, khata ledger, KYC records, reservations, settings and more. Use this to move data to another device or recover from a mistake.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => downloadDatabaseBackup()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#047857] text-white font-semibold hover:bg-[#065F46] cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  Download JSON Backup
+                </button>
+                <button
+                  onClick={() => restoreInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#DCE3DF] bg-white text-[#121A16] font-semibold hover:bg-[#EFF4F1] cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 text-[#047857]" />
+                  Restore JSON Backup
+                </button>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => void handleRestoreJson(e.target.files?.[0])}
+                />
+              </div>
+            </div>
+
+            <div className="pt-5 border-t border-[#DCE3DF]">
+              <h3 className="font-display text-base font-bold text-[#121A16] mb-1">Restore Starter Organization Data</h3>
+              <p className="text-[#4B5B54] mb-4">
+                Initialize or restore sample menu dishes, modifiers, recipes, suppliers, purchase orders, customers, coupons, and frontpage settings in local browser storage.
               </p>
               <button
                 onClick={() => void seedStarterWorkbook()}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#DCE3DF] bg-white text-[#121A16] font-semibold hover:bg-[#EFF4F1] cursor-pointer"
               >
                 <CloudUpload className="w-4 h-4 text-[#047857]" />
-                Sync Starter Data to Cloud
+                Restore Starter Data Locally
               </button>
             </div>
           </div>

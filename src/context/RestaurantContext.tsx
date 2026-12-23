@@ -459,6 +459,16 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
     void testConnection().then((ok) => setCloudConnected(ok));
   }, []);
 
+  // Surface localStorage write failures (quota full / private mode) instead of losing data silently.
+  useEffect(() => {
+    const onStorageError = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      notify(detail || 'Local storage write failed.', 'crimson');
+    };
+    window.addEventListener('greenleaf:storage-error', onStorageError);
+    return () => window.removeEventListener('greenleaf:storage-error', onStorageError);
+  }, [notify]);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
@@ -1476,7 +1486,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
 
   const seedStarterWorkbook = useCallback(async () => {
     if (!isStaffAuthorized) {
-      notify('Sign in as authorized staff to save the workbook to cloud.', 'amber');
+      notify('Sign in as authorized staff to save the workbook locally.', 'amber');
       return;
     }
     try {
@@ -1645,7 +1655,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
-      notify('Full organization workbook synced to Firestore.');
+      notify('Starter organization data restored to local browser storage.');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'batch/seedStarterWorkbook');
     }
@@ -1661,7 +1671,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
         if (preview.expenses.length) setLocalExpenses(preview.expenses);
         if (preview.tables.length) setLocalTables(preview.tables);
         if (preview.coupons.length) setLocalCoupons(preview.coupons);
-        notify(`Imported ${preview.fileName} into preview. Sign in to sync to cloud.`, 'amber');
+        notify(`Imported ${preview.fileName} into preview. Sign in to save locally.`, 'amber');
         return;
       }
       try {
@@ -1792,7 +1802,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
           updatedAt: serverTimestamp(),
         });
         await batch.commit();
-        notify(`Imported ${preview.fileName} to Firestore.`);
+        notify(`Imported ${preview.fileName} to local browser storage.`);
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, 'batch/importWorkbook');
       }

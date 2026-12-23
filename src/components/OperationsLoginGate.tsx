@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { HERO_IMAGE_URL } from '../data/starterWorkbook';
-import { usernameFromEmail } from '../firebase';
+import { isOwnerSetupRequired, setupOwnerPassword, usernameFromEmail } from '../firebase';
 import type { AppView } from '../types';
 
 interface OperationsLoginGateProps {
@@ -25,15 +25,21 @@ interface OperationsLoginGateProps {
 }
 
 export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateProps) {
-  const { user, authReady, authChecking, settings, signIn, signInWithPassword, signOut } = useRestaurant();
+  const { user, authReady, authChecking, settings, signInWithPassword, signOut } = useRestaurant();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
+
+  // First-run owner password setup (no passwordless quick login exists).
+  const [ownerSetupNeeded, setOwnerSetupNeeded] = useState(() => isOwnerSetupRequired());
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerConfirm, setOwnerConfirm] = useState('');
+  const [ownerSetupBusy, setOwnerSetupBusy] = useState(false);
+  const [ownerSetupError, setOwnerSetupError] = useState<string | null>(null);
 
   const needsAuthProviderSetup =
     errorCode === 'auth/operation-not-allowed' ||
@@ -65,18 +71,27 @@ export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateP
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setErrorMsg(null);
-    setErrorCode(undefined);
-    setGoogleLoading(true);
+  const handleOwnerSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOwnerSetupError(null);
+    if (ownerPassword.length < 8) {
+      setOwnerSetupError('Owner password must be at least 8 characters.');
+      return;
+    }
+    if (ownerPassword !== ownerConfirm) {
+      setOwnerSetupError('Passwords do not match.');
+      return;
+    }
+    setOwnerSetupBusy(true);
     try {
-      const res = await signIn();
-      if (!res.ok) {
-        setErrorMsg(res.error || 'Google sign-in failed.');
-        setErrorCode(res.code);
-      }
+      await setupOwnerPassword(ownerPassword);
+      setOwnerSetupNeeded(false);
+      setOwnerPassword('');
+      setOwnerConfirm('');
+    } catch (err) {
+      setOwnerSetupError(err instanceof Error ? err.message : 'Owner setup failed.');
     } finally {
-      setGoogleLoading(false);
+      setOwnerSetupBusy(false);
     }
   };
 
@@ -263,7 +278,7 @@ export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateP
                     )}
                     {isCredentialMismatch && (
                       <p className="text-[#7F1D1D]">
-                        No account matches yet. Use <strong>Owner Login (Setup)</strong> below, then create staff usernames and passwords under <strong>Team &amp; Roles</strong>.
+                        No account matches. On first run, set the owner password below; otherwise check your username and password.
                       </p>
                     )}
                   </div>
@@ -271,7 +286,7 @@ export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateP
 
                 <button
                   type="submit"
-                  disabled={submitting || googleLoading}
+                  disabled={submitting}
                   className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-lg bg-[#047857] text-white text-sm font-semibold hover:bg-[#065F46] disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   <Lock className="w-4 h-4" />
@@ -279,22 +294,52 @@ export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateP
                 </button>
               </form>
 
-              <button
-                type="button"
-                disabled={submitting || googleLoading}
-                onClick={() => void handleGoogleSignIn()}
-                className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-[#DCE3DF] bg-white text-xs font-semibold text-[#121A16] hover:bg-[#F6F8F7] disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4 text-[#047857]" />
-                {googleLoading ? 'Opening owner console...' : 'Owner Login (Setup)'}
-              </button>
-
-              <div className="p-3.5 rounded-lg bg-[#F6F8F7] border border-[#DCE3DF] text-xs text-[#4B5B54] space-y-1">
-                <p className="font-medium text-[#121A16]">Offline mode &amp; first-time setup</p>
-                <p>
-                  No cloud database needed — everything is saved in this browser. Click <strong>Owner Login (Setup)</strong>, then open <strong>Team &amp; Roles</strong> to create staff usernames &amp; passwords.
-                </p>
-              </div>
+              {ownerSetupNeeded ? (
+                <form
+                  onSubmit={(e) => void handleOwnerSetup(e)}
+                  className="space-y-3 p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A]"
+                >
+                  <div className="flex items-center gap-2 text-[#92400E]">
+                    <ShieldCheck className="w-4 h-4" />
+                    <p className="text-xs font-semibold">First-run owner setup</p>
+                  </div>
+                  <p className="text-xs text-[#92400E] leading-relaxed">
+                    Set the owner password (min 8 characters). After that, sign in with username <strong>admin</strong> (or the owner email) and this password.
+                  </p>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Owner password"
+                    value={ownerPassword}
+                    onChange={(e) => setOwnerPassword(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[#FDE68A] bg-white text-sm text-[#121A16] focus:outline-none focus:border-[#B45309] transition-colors"
+                  />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Confirm password"
+                    value={ownerConfirm}
+                    onChange={(e) => setOwnerConfirm(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[#FDE68A] bg-white text-sm text-[#121A16] focus:outline-none focus:border-[#B45309] transition-colors"
+                  />
+                  {ownerSetupError && <p className="text-xs text-[#991B1B]">{ownerSetupError}</p>}
+                  <button
+                    type="submit"
+                    disabled={ownerSetupBusy}
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#B45309] text-white text-xs font-semibold hover:bg-[#92400E] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    {ownerSetupBusy ? 'Saving...' : 'Set Owner Password & Sign In'}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-3.5 rounded-lg bg-[#F6F8F7] border border-[#DCE3DF] text-xs text-[#4B5B54] space-y-1">
+                  <p className="font-medium text-[#121A16]">Offline mode</p>
+                  <p>
+                    No cloud database needed — everything is saved in this browser. Sign in with your staff username and password; admins manage accounts under <strong>Team &amp; Roles</strong>.
+                  </p>
+                </div>
+              )}
 
               <button
                 onClick={() => onBackToStorefront('storefront')}
