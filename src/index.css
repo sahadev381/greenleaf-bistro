@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans Devanagari", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F6F8F7;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #EFF4F1;
+  --color-grid: #DCE3DF;
+  --color-grid-strong: #C3CEC8;
+  --color-ink: #121A16;
+  --color-ink-muted: #4B5B54;
+  --color-ink-subtle: #6D7D76;
+
+  --color-emerald-brand: #047857;
+  --color-emerald-brand-hover: #065F46;
+  --color-emerald-tint: #ECFDF5;
+  --color-emerald-border: #A7F3D0;
+
+  --color-status-amber: #B45309;
+  --color-status-amber-bg: #FFFBEB;
+  --color-status-crimson: #B91C1C;
+  --color-status-crimson-bg: #FEF2F2;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.spreadsheet-grid::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.spreadsheet-grid::-webkit-scrollbar-track {
+  background: #F6F8F7;
+}
+
+.spreadsheet-grid::-webkit-scrollbar-thumb {
+  background: #C3CEC8;
+  border-radius: 4px;
+}
+
+.spreadsheet-grid::-webkit-scrollbar-thumb:hover {
+  background: #9AA8A1;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  html, body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 12px !important;
+    z-index: 9999;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .print-thermal-80 {
+    width: 78mm !important;
+    max-width: 78mm !important;
+    margin: 0 auto !important;
+    padding: 4mm 3mm !important;
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+  .print-thermal-80 * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
+  .print-tent-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px !important;
+    padding: 12px !important;
+    position: static !important;
+  }
+  .print-tent-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
