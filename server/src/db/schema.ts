@@ -81,6 +81,10 @@ export const orders = pgTable(
     total: numeric('total', { precision: 12, scale: 2 }).notNull().default('0'),
     paymentStatus: text('payment_status').notNull().default('unpaid'),
     createdBy: uuid('created_by').references(() => staff.id),
+    /** Idempotency key from the POS client, preventing double submission on retry. */
+    clientOpId: text('client_op_id').unique(),
+    /** Full order document (line items, modifiers, totals, fiscal metadata) for client views. */
+    detail: jsonb('detail'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

@@ -3,19 +3,21 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Database } from './db';
 import { HttpError } from './errors';
 import { registerChangeFeed } from './events';
-import { StagingCbmsTransport, processCbmsQueue, reopenFailedCbmsJobs, type CbmsTransport } from './cbms/worker';
+import { resolveCbmsTransport } from './cbms/vendorTransport';
+import { processCbmsQueue, reopenFailedCbmsJobs, type CbmsTransport } from './cbms/worker';
 import { registerAuthRoutes } from './routes/auth';
 import { registerCbmsRoutes } from './routes/cbms';
 import { registerKycRoutes } from './routes/kyc';
 import { registerOrderRoutes } from './routes/orders';
 import { registerOverviewRoute } from './routes/overview';
+import { registerSubmitOrderRoute } from './routes/submitOrder';
 
 export function buildApp(
   db: Database,
   options: { cbmsTransport?: CbmsTransport; cbmsTimer?: boolean } = {}
 ): FastifyInstance {
   const app = Fastify({ logger: false });
-  const transport = options.cbmsTransport ?? new StagingCbmsTransport();
+  const transport = options.cbmsTransport ?? resolveCbmsTransport();
 
   void app.register(cors, { origin: true });
 
@@ -23,6 +25,7 @@ export function buildApp(
 
   registerAuthRoutes(app, db);
   registerOrderRoutes(app, db);
+  registerSubmitOrderRoute(app, db);
   registerChangeFeed(app, db);
   registerCbmsRoutes(app, db, transport);
   registerKycRoutes(app, db);

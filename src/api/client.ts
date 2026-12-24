@@ -35,6 +35,7 @@ export interface ServerOrder {
   tax: string;
   total: string;
   paymentStatus: string;
+  detail?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,7 +84,7 @@ export async function detectApi(): Promise<boolean> {
   }
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getApiToken();
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -211,27 +212,64 @@ export async function apiPayOrder(
   return res;
 }
 
+/** Submits a full POS order to the server, which allocates its order and fiscal numbers. */
+export async function apiSubmitOrder(payload: Record<string, unknown>): Promise<{
+  order: ServerOrder;
+  fiscalInvoiceNo: string | null;
+  replayed: boolean;
+}> {
+  const res = await apiFetch<{
+    order: ServerOrder;
+    fiscalInvoiceNo: string | null;
+    replayed: boolean;
+  }>('/orders/submit', { method: 'POST', body: JSON.stringify(payload) });
+  await syncServerOrders();
+  return res;
+}
+
 /** Mirrors server orders into the local store so POS, KDS and tracking see them. */
 export async function syncServerOrders(): Promise<number> {
   if (!apiEnabled || !getApiToken()) return 0;
   const { orders } = await apiFetch<{ orders: ServerOrder[] }>('/orders?limit=150');
   for (const o of orders) {
+    const detail = o.detail || {};
     await setDoc(doc(db, 'orders', o.id), {
       orderNumber: o.orderNumber,
       source: o.source,
       fulfillment: o.fulfillment,
+      deliveryChannel: detail.deliveryChannel || 'direct',
       tableNumber: o.tableNumber ?? undefined,
+      customerId: detail.customerId ? String(detail.customerId) : undefined,
       customerName: o.customerName ?? undefined,
       customerPhone: o.customerPhone ?? undefined,
+      customerPan: detail.customerPan ? String(detail.customerPan) : undefined,
+      deliveryAddress: detail.deliveryAddress ? String(detail.deliveryAddress) : undefined,
+      items: Array.isArray(detail.items) ? detail.items : [],
       notes: o.notes ?? undefined,
+      couponCode: detail.couponCode ? String(detail.couponCode) : undefined,
       subtotal: Number(o.subtotal),
       discount: Number(o.discount),
+      serviceCharge: Number(detail.serviceCharge ?? 0),
+      taxableAmount: detail.taxableAmount !== undefined ? Number(detail.taxableAmount) : undefined,
+      exemptAmount: detail.exemptAmount !== undefined ? Number(detail.exemptAmount) : undefined,
       tax: Number(o.tax),
+      tip: Number(detail.tip ?? 0),
       total: Number(o.total),
-      paymentStatus: o.paymentStatus,
-      status: o.status,
-      branchId: o.branchId,
+      cashPaid: Number(detail.cashPaid ?? 0),
+      cardPaid: Number(detail.cardPaid ?? 0),
+      digitalPaid: Number(detail.digitalPaid ?? 0),
+      invoiceType: detail.invoiceType,
       fiscalYear: o.fiscalYear,
+      bsDate: detail.bsDate,
+      locked: Boolean(detail.locked ?? o.paymentStatus === 'paid'),
+      printCount: Number(detail.printCount ?? 0),
+      cbmsStatus: detail.cbmsStatus || 'local_ready',
+      status: o.status,
+      paymentMethod: detail.paymentMethod,
+      paymentStatus: o.paymentStatus,
+      branchId: o.branchId,
+      // Attached to the mirrored order so receipts and Sales views show the server invoice.
+      ...(detail.fiscalInvoiceNo ? { fiscalInvoiceNo: String(detail.fiscalInvoiceNo) } : {}),
       createdAt: o.createdAt,
       updatedAt: o.updatedAt,
     });

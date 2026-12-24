@@ -326,8 +326,7 @@ export function PosView() {
       setReceiptOrder({
         id: res.orderId,
         orderNumber: res.orderNumber,
-        fiscalInvoiceNo:
-          res.fiscalInvoiceNo || buildFiscalInvoiceNo(settings.invoicePrefix || 'INV-', getBsFiscalYear(now), res.orderNumber),
+        fiscalInvoiceNo: res.fiscalInvoiceNo,
         fiscalYear: settings.fiscalYear || getBsFiscalYear(now),
         bsDate: adToBs(now).iso,
         kotNumber: res.kotNumber,

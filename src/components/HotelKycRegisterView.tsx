@@ -3,6 +3,7 @@ import { Download, Printer, Search, ShieldAlert } from 'lucide-react';
 import { useHotel } from '../context/HotelContext';
 import { useRestaurant } from '../context/RestaurantContext';
 import { exportPoliceRegisterCsv } from '../utils/hotel';
+import { ServerKycPanel } from './ServerKycPanel';
 
 export function HotelKycRegisterView() {
   const { settings } = useRestaurant();
@@ -53,6 +54,10 @@ export function HotelKycRegisterView() {
             Print A4 Register
           </button>
         </div>
+      </div>
+
+      <div className="print:hidden">
+        <ServerKycPanel />
       </div>
 
       <div className="flex flex-wrap items-center gap-3 print:hidden">

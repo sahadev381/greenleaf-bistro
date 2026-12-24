@@ -57,11 +57,14 @@ order numbering, idempotent settlement and concurrent invoice allocation.
 | DELETE | `/kyc/:id` | admin |
 | GET | `/kyc/audit` , `POST /kyc/purge-expired` | admin |
 
+| POST | `/orders/submit` | admin, manager, cashier, front_desk (full POS order + fiscal invoice) |
+
 ## Phase 2 config
 
 - `KYC_ENCRYPTION_KEY`: 64 hex chars (32 bytes) AES-256-GCM key for guest KYC payloads.
 - `KYC_RETENTION_YEARS`: default 3. `POST /kyc/purge-expired` soft-deletes expired records.
-- CBMS transport defaults to `staging` (validates and queues IRD-formatted JSON; no live IRD submission until vendor enlistment + credentials). A 60s timer drains the queue with exponential backoff.
+- CBMS transport defaults to `staging` (validates and queues IRD-formatted JSON; no live IRD submission until vendor enlistment + credentials). Set `CBMS_VENDOR_URL` + `CBMS_VENDOR_TOKEN` to use `VendorCbmsTransport` (credentials stay server-side). A 60s timer drains the queue with exponential backoff.
+- Nightly backup scheduler (Windows): `powershell -ExecutionPolicy Bypass -File scripts/schedule-backup.ps1` registers a daily 23:30 task running `scripts/backup.ps1` (loads `.env`, encrypts full Postgres snapshot, optionally uploads to S3 via `aws s3 cp`). Restore drill: `BACKUP_PASSPHRASE=... bun scripts/restore.ts backups/<file>.json.enc`.
 
 ## Backup & restore drill
 

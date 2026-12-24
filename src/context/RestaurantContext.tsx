@@ -15,6 +15,7 @@ import {
   writeBatch,
   type User,
 } from '../firebase';
+import { apiSubmitOrder, getApiToken, isApiEnabled } from '../api/client';
 import {
   auth,
   cleanUsernameInput,
@@ -2889,10 +2890,10 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
       kotNumber?: number;
       botNumber?: number;
     }> => {
-      const orderId = makeId('ORD');
+      let orderId = makeId('ORD');
       const alertId = makeId('ALT');
       const currentMax = orders.reduce((max, o) => Math.max(max, o.orderNumber), 103);
-      const orderNumber = currentMax + 1;
+      let orderNumber = currentMax + 1;
       const now = new Date();
       const bsInfo = adToBs(now);
       const fiscalYear = settings.fiscalYear || getBsFiscalYear(now);
@@ -2965,7 +2966,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
               : 'tax_invoice');
 
       const shouldIssueFiscal = Boolean(input.markPaid && isStaffAuthorized);
-      const fiscalInvoiceNo = shouldIssueFiscal
+      let fiscalInvoiceNo = shouldIssueFiscal
         ? buildFiscalInvoiceNo(settings.invoicePrefix || 'INV-', fiscalYear, nextInvoiceSeq)
         : undefined;
 
@@ -3196,6 +3197,68 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
         }
       }
 
+      // When the API is reachable, the server is authoritative for order and invoice numbers.
+      let serverSubmitted = false;
+      if (isApiEnabled() && getApiToken() && isStaffAuthorized && typeof navigator !== 'undefined' && navigator.onLine) {
+        const serverPayments: Array<{ method: string; amount: number; reference?: string }> = [];
+        if (paymentStatus === 'paid') {
+          if (paymentMethod === 'split') {
+            if (cashPaid > 0) serverPayments.push({ method: 'cash', amount: cashPaid });
+            if (cardPaid > 0) serverPayments.push({ method: 'card', amount: cardPaid });
+            if (digitalPaid > 0) serverPayments.push({ method: 'digital', amount: digitalPaid });
+          } else {
+            const method = ['cash', 'card', 'fonepay', 'esewa', 'khalti', 'bank', 'online'].includes(paymentMethod)
+              ? paymentMethod
+              : 'cash';
+            serverPayments.push({ method, amount: total, reference: newOrder.walletRef });
+          }
+        }
+        try {
+          const res = await apiSubmitOrder({
+            branchId: newOrder.branchId || 'BR_MAIN',
+            source: input.source,
+            fulfillment: input.fulfillment,
+            tableNumber: input.tableNumber,
+            customerName: newOrder.customerName,
+            customerPhone: newOrder.customerPhone,
+            customerPan: newOrder.customerPan,
+            notes: newOrder.notes,
+            items: itemsWithCost.map((i) => ({
+              sku: i.sku,
+              name: i.name,
+              station: i.station,
+              price: i.price,
+              unitCost: i.unitCost,
+              qty: i.qty,
+              modifiers: i.modifiers,
+            })),
+            discount,
+            tip,
+            taxRate: settings.taxRate,
+            taxRegMode: settings.taxRegMode || 'vat',
+            taxInclusive: settings.taxInclusive ?? true,
+            serviceChargeEnabled: settings.serviceChargeEnabled ?? false,
+            serviceChargeRate: settings.serviceChargeRate ?? 0,
+            markPaid: paymentStatus === 'paid',
+            paymentMethod,
+            payments: serverPayments,
+            invoicePrefix: settings.invoicePrefix || 'INV-',
+            clientOpId: `POS_${orderId}`,
+          });
+          orderId = res.order.id;
+          orderNumber = Number(res.order.orderNumber);
+          fiscalInvoiceNo = res.fiscalInvoiceNo || undefined;
+          serverSubmitted = true;
+        } catch (err) {
+          notify(
+            err instanceof Error
+              ? `Server submission failed (${err.message}); saved locally instead.`
+              : 'Server submission failed; saved locally instead.',
+            'amber'
+          );
+        }
+      }
+
       try {
         const batch = writeBatch(db);
         const orderPayload: Record<string, unknown> = {
@@ -3281,7 +3344,10 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
           return { orderId, orderNumber, fiscalInvoiceNo, kotNumber, botNumber };
         }
 
-        batch.set(doc(db, 'orders', orderId), orderPayload);
+        if (!serverSubmitted) {
+          // Server-backed orders are already mirrored by apiSubmitOrder with authoritative numbers.
+          batch.set(doc(db, 'orders', orderId), orderPayload);
+        }
         batch.set(doc(db, 'orderStatus', orderId), {
           orderNumber,
           source: input.source,
@@ -3303,17 +3369,19 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
         });
 
         if (isStaffAuthorized) {
-          const fyDocId = sanitizeId(`FY_${fiscalYear.replace('/', '_')}`);
-          batch.set(
-            doc(db, 'counters', fyDocId),
-            {
-              invoiceSeq: shouldIssueFiscal ? nextInvoiceSeq : Math.max(0, nextInvoiceSeq - 1),
-              ...(kotNumber !== undefined ? { kotSeq: kotNumber } : {}),
-              ...(botNumber !== undefined ? { botSeq: botNumber } : {}),
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
+          if (!serverSubmitted) {
+            const fyDocId = sanitizeId(`FY_${fiscalYear.replace('/', '_')}`);
+            batch.set(
+              doc(db, 'counters', fyDocId),
+              {
+                invoiceSeq: shouldIssueFiscal ? nextInvoiceSeq : Math.max(0, nextInvoiceSeq - 1),
+                ...(kotNumber !== undefined ? { kotSeq: kotNumber } : {}),
+                ...(botNumber !== undefined ? { botSeq: botNumber } : {}),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
           if (input.tableNumber) {
             const tbl = tables.find((t) => t.number === input.tableNumber);
             if (tbl) {

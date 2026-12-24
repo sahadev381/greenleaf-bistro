@@ -69,11 +69,16 @@ Status: agreed decisions from the grilling session. Implement in phases below.
 - **Phase 1 — done** (`a8c1e07`, `cde5137`, `5425c7a`): Postgres + Fastify foundation, server auth/RBAC, gapless transactional invoice/order sequences, command endpoints, SSE change feed + 2-terminal browser sync, encrypted backup + restore drill, 23 server tests.
 - **Phase 2 — done**: CBMS staging queue worker with backoff, KYC AES-256-GCM encryption/retention/read audit, `/overview` owner KPIs, Server Operations panel in Settings, backup/restore covering all 12 tables, 23 server tests.
 
-## Remaining before real multi-terminal go-live
-- Migrate POS UI `placeOrder` write path from localDb to server command endpoints (client API functions are ready).
-- Replace `StagingCbmsTransport` with an authorised IRD/CBMS vendor transport when credentials are available.
-- Configure S3-compatible nightly backup with real credentials and schedule `backup.sh` via cron/Task Scheduler; perform a cloud restore drill.
-- Full KYC UI on the web client using `/kyc` endpoints (currently server API + audit only).
+## Phase 3 — Go-live readiness (implemented)
+- `POST /orders/submit`: full POS order + fiscal settlement in one server transaction; `placeOrder` submits here when the API is reachable, with local fallback if it is down. Full order detail mirrored to POS/KDS/tracking views.
+- `VendorCbmsTransport` in `server/src/cbms/vendorTransport.ts`: activates via `CBMS_VENDOR_URL` + `CBMS_VENDOR_TOKEN` (server-only), replaces `StagingCbmsTransport` when IRD vendor enlistment is complete.
+- Windows nightly backup scheduler: `scripts/schedule-backup.ps1` + `scripts/backup.ps1` (loads `.env`, AES-256-GCM snapshot, optional `aws s3 cp` to S3-compatible bucket); `scripts/backup.sh` for Linux cron.
+- Web KYC UI: `ServerKycPanel` in Guest KYC & Police Register — encrypted create/list/delete, audit viewer, retention purge.
+
+## Remaining operational steps (credentials/hardware, not code)
+- Obtain IRD/CBMS vendor credentials and set `CBMS_VENDOR_URL`/`CBMS_VENDOR_TOKEN`.
+- Configure S3 bucket + AWS credentials, install the Windows scheduled task on the bistro mini-PC, and run a cloud restore drill.
+- Install PostgreSQL + API on the on-prem mini-PC with UPS; point clients' `VITE_API_URL` at its LAN address.
 
 ## Known risks
 - localStorage-only durability until Phase 1 lands (mitigate: Phase 0 backup/export + strict single-terminal usage).

@@ -15,6 +15,20 @@
       "when": 1798080348147,
       "tag": "0001_fluffy_randall_flagg",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798084224580,
+      "tag": "0002_married_thor",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798084343168,
+      "tag": "0003_fresh_umar",
+      "breakpoints": true
     }
   ]
 }
