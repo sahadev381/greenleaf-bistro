@@ -3,11 +3,19 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Database } from './db';
 import { HttpError } from './errors';
 import { registerChangeFeed } from './events';
+import { StagingCbmsTransport, processCbmsQueue, reopenFailedCbmsJobs, type CbmsTransport } from './cbms/worker';
 import { registerAuthRoutes } from './routes/auth';
+import { registerCbmsRoutes } from './routes/cbms';
+import { registerKycRoutes } from './routes/kyc';
 import { registerOrderRoutes } from './routes/orders';
+import { registerOverviewRoute } from './routes/overview';
 
-export function buildApp(db: Database): FastifyInstance {
+export function buildApp(
+  db: Database,
+  options: { cbmsTransport?: CbmsTransport; cbmsTimer?: boolean } = {}
+): FastifyInstance {
   const app = Fastify({ logger: false });
+  const transport = options.cbmsTransport ?? new StagingCbmsTransport();
 
   void app.register(cors, { origin: true });
 
@@ -16,6 +24,24 @@ export function buildApp(db: Database): FastifyInstance {
   registerAuthRoutes(app, db);
   registerOrderRoutes(app, db);
   registerChangeFeed(app, db);
+  registerCbmsRoutes(app, db, transport);
+  registerKycRoutes(app, db);
+  registerOverviewRoute(app, db);
+
+  // Periodic CBMS queue drain (staging transport by default).
+  let timer: ReturnType<typeof setInterval> | undefined;
+  if (options.cbmsTimer !== false) {
+    timer = setInterval(() => {
+      void (async () => {
+        await reopenFailedCbmsJobs(db);
+        await processCbmsQueue(db, transport);
+      })().catch((err) => console.error('CBMS worker error:', err));
+    }, 60_000);
+    timer.unref?.();
+    app.addHook('onClose', async () => {
+      if (timer) clearInterval(timer);
+    });
+  }
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof HttpError) {

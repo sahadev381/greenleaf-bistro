@@ -63,6 +63,18 @@ Status: agreed decisions from the grilling session. Implement in phases below.
 ### Phase 3 — Hardening & growth
 - Public API rate limiting, payment reconciliation (Fonepay/eSewa/Khalti), reporting registers, SaaS readiness if needed.
 
+## Progress
+
+- **Phase 0 — done** (`6002e27`): PBKDF2 local auth, no passwordless owner login, storage-failure surfacing, full JSON backup/restore, localDb semantics fixes, code splitting, 28 web tests.
+- **Phase 1 — done** (`a8c1e07`, `cde5137`, `5425c7a`): Postgres + Fastify foundation, server auth/RBAC, gapless transactional invoice/order sequences, command endpoints, SSE change feed + 2-terminal browser sync, encrypted backup + restore drill, 23 server tests.
+- **Phase 2 — done**: CBMS staging queue worker with backoff, KYC AES-256-GCM encryption/retention/read audit, `/overview` owner KPIs, Server Operations panel in Settings, backup/restore covering all 12 tables, 23 server tests.
+
+## Remaining before real multi-terminal go-live
+- Migrate POS UI `placeOrder` write path from localDb to server command endpoints (client API functions are ready).
+- Replace `StagingCbmsTransport` with an authorised IRD/CBMS vendor transport when credentials are available.
+- Configure S3-compatible nightly backup with real credentials and schedule `backup.sh` via cron/Task Scheduler; perform a cloud restore drill.
+- Full KYC UI on the web client using `/kyc` endpoints (currently server API + audit only).
+
 ## Known risks
 - localStorage-only durability until Phase 1 lands (mitigate: Phase 0 backup/export + strict single-terminal usage).
 - Client-side auth only until Phase 1 (mitigate: no shared devices, strong owner password, no passwordless login).

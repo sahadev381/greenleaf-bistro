@@ -49,6 +49,19 @@ order numbering, idempotent settlement and concurrent invoice allocation.
 | GET | `/orders` | any signed-in |
 | GET | `/orders/:id` | any signed-in |
 | GET | `/events?token=<bearer>` | any signed-in (SSE change feed) |
+| GET | `/overview` | any signed-in (owner KPIs) |
+| GET | `/cbms/jobs` | any signed-in |
+| POST | `/cbms/process` | admin, manager |
+| POST | `/kyc` | admin, front_desk (AES-256-GCM at rest) |
+| GET | `/kyc` , `GET /kyc/:id` | admin, front_desk (every read audited) |
+| DELETE | `/kyc/:id` | admin |
+| GET | `/kyc/audit` , `POST /kyc/purge-expired` | admin |
+
+## Phase 2 config
+
+- `KYC_ENCRYPTION_KEY`: 64 hex chars (32 bytes) AES-256-GCM key for guest KYC payloads.
+- `KYC_RETENTION_YEARS`: default 3. `POST /kyc/purge-expired` soft-deletes expired records.
+- CBMS transport defaults to `staging` (validates and queues IRD-formatted JSON; no live IRD submission until vendor enlistment + credentials). A 60s timer drains the queue with exponential backoff.
 
 ## Backup & restore drill
 

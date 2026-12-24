@@ -138,6 +138,61 @@ export const payments = pgTable('payments', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+export type CbmsStatus = 'local_ready' | 'pending' | 'synced' | 'failed';
+
+/** IRD CBMS upload queue. No live IRD credentials in Phase 2: staging transport by default. */
+export const cbmsJobs = pgTable(
+  'cbms_jobs',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    invoiceId: text('invoice_id')
+      .notNull()
+      .unique()
+      .references(() => invoices.id),
+    status: text('status').$type<CbmsStatus>().notNull().default('local_ready'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
+    lastError: text('last_error'),
+    payload: jsonb('payload').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('cbms_status_next_idx').on(t.status, t.nextAttemptAt)]
+);
+
+/** Guest KYC records: identity fields are stored encrypted at rest (AES-256-GCM). */
+export const guestKyc = pgTable(
+  'guest_kyc',
+  {
+    id: text('id').primaryKey(),
+    branchId: text('branch_id').notNull().default('BR_MAIN'),
+    reservationId: text('reservation_id'),
+    guestName: text('guest_name').notNull(),
+    /** Encrypted JSON blob containing documentType, documentNumber, address, phone, nationality. */
+    encryptedPayload: text('encrypted_payload').notNull(),
+    encryptionVersion: integer('encryption_version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => staff.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('guest_kyc_expires_idx').on(t.expiresAt)]
+);
+
+/** Every KYC read/create/delete is logged with actor, reason and timestamp. */
+export const kycAccessLog = pgTable(
+  'kyc_access_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    actorId: uuid('actor_id').references(() => staff.id),
+    action: text('action').notNull(),
+    recordId: text('record_id'),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('kyc_access_created_idx').on(t.createdAt)]
+);
+
 export const auditEvents = pgTable(
   'audit_events',
   {

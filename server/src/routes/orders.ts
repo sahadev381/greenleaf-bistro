@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Database } from '../db';
 import { auditEvents, branches, invoices, orderItems, orders, payments } from '../db/schema';
 import { makeAuthenticate, requireRole } from '../auth/middleware';
+import { enqueueCbmsJob } from '../cbms/worker';
 import { HttpError } from '../errors';
 import { publishChange } from '../events';
 import { allocateSequence } from '../sequences';
@@ -199,6 +200,7 @@ export function registerOrderRoutes(app: FastifyInstance, db: Database) {
       await audit(tx, actor.id, 'order.pay', 'order', orderId, { invoiceNo, total });
 
       const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
+      await enqueueCbmsJob(tx, invoice, order);
       return { invoice, replayed: false };
     });
 

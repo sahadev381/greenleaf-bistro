@@ -36,6 +36,9 @@ async function main() {
        UNION ALL SELECT 'order_items', to_jsonb(array_agg(row_to_json(t))) FROM order_items t
        UNION ALL SELECT 'invoices', to_jsonb(array_agg(row_to_json(t))) FROM invoices t
        UNION ALL SELECT 'payments', to_jsonb(array_agg(row_to_json(t))) FROM payments t
+       UNION ALL SELECT 'cbms_jobs', to_jsonb(array_agg(row_to_json(t))) FROM cbms_jobs t
+       UNION ALL SELECT 'guest_kyc', to_jsonb(array_agg(row_to_json(t))) FROM guest_kyc t
+       UNION ALL SELECT 'kyc_access_log', to_jsonb(array_agg(row_to_json(t))) FROM kyc_access_log t
        UNION ALL SELECT 'audit_events', to_jsonb(array_agg(row_to_json(t))) FROM audit_events t
      ) all_tables`
   );

@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { useRestaurant } from '../context/RestaurantContext';
 import { useHotel } from '../context/HotelContext';
 import { downloadDatabaseBackup, importDatabaseJson } from '../firebase';
+import { ServerOpsPanel } from './ServerOpsPanel';
 import { exportRestaurantWorkbook } from '../utils/excelEngine';
 import {
   adToBs,
@@ -238,6 +239,8 @@ export function SettingsHubView() {
 
       {tab === 'backup' ? (
         <div className="space-y-5 text-xs">
+          <ServerOpsPanel />
+
           <div className="bg-white border border-[#DCE3DF] rounded-xl p-6 space-y-5">
             <div>
               <h3 className="font-display text-base font-bold text-[#121A16] mb-1">Full 22-Sheet Nepal IRD Excel Workbook</h3>

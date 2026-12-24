@@ -22,7 +22,7 @@ export async function setupTestDb() {
 
 export async function resetDb(db: Awaited<ReturnType<typeof setupTestDb>>['db']) {
   await db.execute(
-    sql`TRUNCATE sessions, invoices, payments, order_items, orders, sequences, audit_events, staff, branches RESTART IDENTITY CASCADE`
+    sql`TRUNCATE kyc_access_log, guest_kyc, cbms_jobs, sessions, invoices, payments, order_items, orders, sequences, audit_events, staff, branches RESTART IDENTITY CASCADE`
   );
   const admin = await hashPassword('adminPass123');
   const cashier = await hashPassword('cashierPass123');

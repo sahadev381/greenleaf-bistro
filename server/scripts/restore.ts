@@ -32,7 +32,7 @@ const { db, pool } = createDb(url);
 await db.transaction(async (tx) => {
   // Truncate in FK-safe order and re-insert from backup.
   await tx.execute(
-    sql`TRUNCATE sessions, payments, order_items, invoices, orders, audit_events, sequences, staff, branches RESTART IDENTITY CASCADE`
+    sql`TRUNCATE kyc_access_log, guest_kyc, cbms_jobs, sessions, payments, order_items, invoices, orders, audit_events, sequences, staff, branches RESTART IDENTITY CASCADE`
   );
   const order = [
     'branches',
@@ -42,6 +42,9 @@ await db.transaction(async (tx) => {
     'order_items',
     'invoices',
     'payments',
+    'cbms_jobs',
+    'guest_kyc',
+    'kyc_access_log',
     'audit_events',
   ];
   for (const name of order) {
@@ -59,8 +62,12 @@ await db.transaction(async (tx) => {
   }
 });
 // Re-sync bigserial sequences after copying explicit ids back in.
-await db.execute(
-  sql`SELECT setval(pg_get_serial_sequence('audit_events', 'id'), COALESCE((SELECT MAX(id) FROM audit_events), 1), (SELECT COUNT(*) > 0 FROM audit_events))`
-);
+for (const table of ['audit_events', 'cbms_jobs', 'kyc_access_log']) {
+  await db.execute(
+    sql.raw(
+      `SELECT setval(pg_get_serial_sequence('${table}', 'id'), COALESCE((SELECT MAX(id) FROM ${table}), 1), (SELECT COUNT(*) > 0 FROM ${table}))`
+    )
+  );
+}
 await pool.end();
 console.log(`Restored backup from ${parsed.createdAt} into ${url}`);

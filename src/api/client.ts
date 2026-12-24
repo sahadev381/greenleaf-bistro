@@ -88,7 +88,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
@@ -247,6 +247,42 @@ export async function syncServerOrders(): Promise<number> {
     });
   }
   return orders.length;
+}
+
+export interface ServerOverview {
+  orders: { totalOrders: number; paidOrders: number; revenue: string };
+  invoices: number;
+  cbms: { synced: number; pending: number };
+  kyc: number;
+  generatedAt: string;
+}
+
+export interface ServerCbmsJob {
+  id: number;
+  invoiceId: string;
+  status: 'local_ready' | 'pending' | 'synced' | 'failed';
+  attempts: number;
+  nextAttemptAt: string;
+  lastError: string | null;
+  payload: Record<string, unknown>;
+}
+
+export async function apiGetOverview(): Promise<ServerOverview> {
+  return apiFetch<ServerOverview>('/overview');
+}
+
+export async function apiGetCbmsJobs(): Promise<{ jobs: ServerCbmsJob[]; transport: string }> {
+  return apiFetch<{ jobs: ServerCbmsJob[]; transport: string }>('/cbms/jobs');
+}
+
+export async function apiProcessCbms(): Promise<{
+  reopened: number;
+  processed: number;
+  synced: number;
+  failed: number;
+  transport: string;
+}> {
+  return apiFetch('/cbms/process', { method: 'POST' });
 }
 
 /** Subscribe to the server change feed (SSE); returns an unsubscribe function. */
