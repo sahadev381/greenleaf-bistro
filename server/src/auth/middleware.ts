@@ -23,7 +23,10 @@ export const ALL_ROLES: StaffRole[] = ['admin', 'manager', 'cashier', 'kitchen',
 export function makeAuthenticate(db: Database) {
   return async function authenticate(req: FastifyRequest, reply: FastifyReply) {
     const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const query = req.query as { token?: unknown } | undefined;
+    const queryToken = typeof query?.token === 'string' ? query.token : '';
+    // EventSource cannot set Authorization headers, so SSE passes the token as a query param.
+    const token = header.startsWith('Bearer ') ? header.slice(7) : queryToken;
     if (!token) return reply.code(401).send({ error: 'unauthorized' });
 
     const [row] = await db

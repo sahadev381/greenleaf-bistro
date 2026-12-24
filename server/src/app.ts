@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Database } from './db';
 import { HttpError } from './errors';
+import { registerChangeFeed } from './events';
 import { registerAuthRoutes } from './routes/auth';
 import { registerOrderRoutes } from './routes/orders';
 
@@ -14,6 +15,7 @@ export function buildApp(db: Database): FastifyInstance {
 
   registerAuthRoutes(app, db);
   registerOrderRoutes(app, db);
+  registerChangeFeed(app, db);
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof HttpError) {

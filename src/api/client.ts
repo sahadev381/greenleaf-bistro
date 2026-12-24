@@ -1,0 +1,272 @@
+/**
+ * Client for the Greenleaf API (Phase 1 pilot).
+ * When the API is reachable the app uses server auth and mirrors server orders
+ * into the local store for POS / KDS / order tracking. When the API is down,
+ * the app keeps working fully offline via localDb.
+ */
+
+import { db, doc, setDoc, type User } from '../localDb';
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:4000';
+const TOKEN_KEY = 'greenleaf_api_token';
+
+export interface ServerUser {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'manager' | 'cashier' | 'kitchen' | 'front_desk';
+}
+
+export interface ServerOrder {
+  id: string;
+  branchId: string;
+  fiscalYear: string;
+  orderNumber: number;
+  status: string;
+  source: string;
+  fulfillment: string;
+  tableNumber: number | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  notes: string | null;
+  subtotal: string;
+  discount: string;
+  tax: string;
+  total: string;
+  paymentStatus: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerChangeEvent {
+  type: 'order.created' | 'order.paid';
+  at: string;
+  payload: Record<string, unknown>;
+}
+
+let apiEnabled = false;
+const authListeners = new Set<(user: User | null) => void>();
+
+export function isApiEnabled(): boolean {
+  return apiEnabled;
+}
+
+export function getApiToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setApiToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export async function detectApi(): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(`${API_BASE}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    apiEnabled = res.ok;
+    return apiEnabled;
+  } catch {
+    apiEnabled = false;
+    return false;
+  }
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getApiToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+    const err = new Error(body.message || body.error || `API error ${res.status}`) as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = body.error;
+    err.status = res.status;
+    throw err;
+  }
+  return res.json() as Promise<T>;
+}
+
+export function toClientUser(u: ServerUser): User {
+  return {
+    uid: u.id,
+    email: u.email,
+    emailVerified: true,
+    displayName: u.displayName,
+    isAnonymous: false,
+    tenantId: null,
+    providerData: [{ providerId: 'server', email: u.email }],
+  };
+}
+
+/** Mirrors the server's RBAC decision so existing UI role checks work unchanged. */
+async function mirrorStaffRole(u: ServerUser): Promise<void> {
+  await setDoc(doc(db, 'staff', u.id), {
+    username: u.username,
+    email: u.email,
+    displayName: u.displayName,
+    role: u.role,
+    active: true,
+  });
+  if (u.role === 'admin') {
+    await setDoc(doc(db, 'admins', u.id), { active: true });
+  }
+}
+
+export function onServerAuthChange(cb: (user: User | null) => void): () => void {
+  authListeners.add(cb);
+  return () => authListeners.delete(cb);
+}
+
+function emitServerAuth(user: User | null): void {
+  for (const cb of authListeners) cb(user);
+}
+
+export async function apiLogin(
+  username: string,
+  password: string
+): Promise<{ token: string; user: ServerUser }> {
+  const res = await apiFetch<{ token: string; user: ServerUser }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  setApiToken(res.token);
+  await mirrorStaffRole(res.user);
+  emitServerAuth(toClientUser(res.user));
+  return res;
+}
+
+export async function apiMe(): Promise<ServerUser | null> {
+  const token = getApiToken();
+  if (!token) return null;
+  try {
+    const res = await apiFetch<{ user: ServerUser }>('/auth/me');
+    await mirrorStaffRole(res.user);
+    return res.user;
+  } catch {
+    setApiToken(null);
+    return null;
+  }
+}
+
+export async function apiLogout(): Promise<void> {
+  const token = getApiToken();
+  if (token) {
+    await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
+  }
+  setApiToken(null);
+  emitServerAuth(null);
+}
+
+export async function apiCreateOrder(payload: {
+  items: Array<{ name: string; qty: number; unitPrice: number; menuId?: string }>;
+  source?: string;
+  fulfillment?: string;
+  tableNumber?: number;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+}): Promise<ServerOrder> {
+  const res = await apiFetch<{ order: ServerOrder }>('/orders', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  await syncServerOrders();
+  return res.order;
+}
+
+export async function apiPayOrder(
+  orderId: string,
+  payload: {
+    payments: Array<{ method: string; amount: number; reference?: string }>;
+    discount?: number;
+    taxRate?: number;
+    clientOpId?: string;
+  }
+): Promise<{ invoice: Record<string, unknown>; replayed: boolean }> {
+  const res = await apiFetch<{ invoice: Record<string, unknown>; replayed: boolean }>(
+    `/orders/${encodeURIComponent(orderId)}/pay`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+  await syncServerOrders();
+  return res;
+}
+
+/** Mirrors server orders into the local store so POS, KDS and tracking see them. */
+export async function syncServerOrders(): Promise<number> {
+  if (!apiEnabled || !getApiToken()) return 0;
+  const { orders } = await apiFetch<{ orders: ServerOrder[] }>('/orders?limit=150');
+  for (const o of orders) {
+    await setDoc(doc(db, 'orders', o.id), {
+      orderNumber: o.orderNumber,
+      source: o.source,
+      fulfillment: o.fulfillment,
+      tableNumber: o.tableNumber ?? undefined,
+      customerName: o.customerName ?? undefined,
+      customerPhone: o.customerPhone ?? undefined,
+      notes: o.notes ?? undefined,
+      subtotal: Number(o.subtotal),
+      discount: Number(o.discount),
+      tax: Number(o.tax),
+      total: Number(o.total),
+      paymentStatus: o.paymentStatus,
+      status: o.status,
+      branchId: o.branchId,
+      fiscalYear: o.fiscalYear,
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
+    });
+    await setDoc(doc(db, 'orderStatus', o.id), {
+      orderNumber: o.orderNumber,
+      source: o.source,
+      fulfillment: o.fulfillment,
+      tableNumber: o.tableNumber ?? undefined,
+      total: Number(o.total),
+      status: o.status,
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
+    });
+  }
+  return orders.length;
+}
+
+/** Subscribe to the server change feed (SSE); returns an unsubscribe function. */
+export function subscribeServerChanges(onChange: (event: ServerChangeEvent) => void): () => void {
+  const token = getApiToken();
+  if (!apiEnabled || !token) return () => undefined;
+
+  const source = new EventSource(`${API_BASE}/events?token=${encodeURIComponent(token)}`);
+  const handler = (e: MessageEvent) => {
+    try {
+      const event = JSON.parse(e.data) as ServerChangeEvent;
+      onChange(event);
+      void syncServerOrders().catch(() => undefined);
+    } catch {
+      // ignore malformed events
+    }
+  };
+  source.addEventListener('change', handler as EventListener);
+  return () => {
+    source.removeEventListener('change', handler as EventListener);
+    source.close();
+  };
+}

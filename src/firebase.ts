@@ -4,6 +4,16 @@
  * database or external authentication service is required.
  */
 
+import {
+  apiLogin,
+  apiLogout,
+  apiMe,
+  detectApi,
+  getApiToken,
+  isApiEnabled,
+  onServerAuthChange,
+  toClientUser,
+} from './api/client';
 import { Timestamp } from './localDb';
 
 export {
@@ -18,7 +28,6 @@ export {
   initializeApp,
   getApps,
   limit,
-  onAuthStateChanged,
   onSnapshot,
   orderBy,
   query,
@@ -36,8 +45,6 @@ export {
   signInWithPopup,
   signOut,
   STAFF_AUTH_DOMAIN,
-  isOwnerSetupRequired,
-  setupOwnerPassword,
   exportDatabaseJson,
   importDatabaseJson,
   downloadDatabaseBackup,
@@ -52,11 +59,15 @@ export {
 import {
   auth,
   createUserWithEmailAndPassword,
+  isOwnerSetupRequired as localIsOwnerSetupRequired,
   normalizeEmail,
+  onAuthStateChanged as onLocalAuthStateChanged,
+  setupOwnerPassword as localSetupOwnerPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   STAFF_AUTH_DOMAIN,
+  type User,
 } from './localDb';
 
 export enum OperationType {
@@ -111,7 +122,55 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+/** True when the owner password has not been set in local-only mode. */
+export function isOwnerSetupRequired(): boolean {
+  return isApiEnabled() ? false : localIsOwnerSetupRequired();
+}
+
+export async function setupOwnerPassword(password: string): Promise<void> {
+  if (isApiEnabled()) {
+    throw new Error('Owner password is managed by the server. Set OWNER_PASSWORD in server/.env.');
+  }
+  return localSetupOwnerPassword(password);
+}
+
+export function onAuthStateChanged(_auth: unknown, cb: (user: User | null) => void): () => void {
+  let localUser: User | null = null;
+  let serverUser: User | null = null;
+  let apiReady = isApiEnabled();
+
+  const emit = () => cb(apiReady && getApiToken() ? serverUser : localUser ?? serverUser);
+
+  const unsubLocal = onLocalAuthStateChanged(null, (u) => {
+    localUser = u;
+    emit();
+  });
+  const unsubServer = onServerAuthChange((u) => {
+    serverUser = u;
+    emit();
+  });
+
+  // Probe API availability and restore any server session.
+  void detectApi().then((ok) => {
+    apiReady = ok;
+    if (ok) {
+      void apiMe().then((u) => {
+        serverUser = u ? toClientUser(u) : null;
+        emit();
+      });
+    } else {
+      emit();
+    }
+  });
+
+  return () => {
+    unsubLocal();
+    unsubServer();
+  };
+}
+
 export async function testConnection(): Promise<boolean> {
+  await detectApi();
   return true;
 }
 
@@ -137,6 +196,10 @@ export function usernameFromEmail(email?: string | null): string {
 }
 
 export async function signInWithUsernamePassword(usernameOrEmail: string, password: string) {
+  if (isApiEnabled()) {
+    const res = await apiLogin(usernameOrEmail.trim(), password);
+    return { user: toClientUser(res.user) };
+  }
   return signInWithEmailAndPassword(usernameOrEmail, password);
 }
 
@@ -158,6 +221,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOutUser() {
+  if (getApiToken()) await apiLogout();
   return signOut();
 }
 

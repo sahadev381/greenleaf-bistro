@@ -48,6 +48,22 @@ order numbering, idempotent settlement and concurrent invoice allocation.
 | POST | `/orders/:id/pay` | admin, manager, cashier, front_desk |
 | GET | `/orders` | any signed-in |
 | GET | `/orders/:id` | any signed-in |
+| GET | `/events?token=<bearer>` | any signed-in (SSE change feed) |
+
+## Backup & restore drill
+
+```powershell
+# nightly (data snapshot -> AES-256-GCM encrypted file)
+BACKUP_PASSPHRASE=... bun scripts/backup.ts
+# optional S3 upload when S3_BUCKET / S3_ENDPOINT / AWS_* are set
+sh scripts/backup.sh
+
+# restore drill
+BACKUP_PASSPHRASE=... bun scripts/restore.ts backups/<file>.json.enc
+```
+
+`scripts/backup.sh` is the cron entrypoint; run it from `server/` with
+`DATABASE_URL` and `BACKUP_PASSPHRASE` set.
 
 Invoice numbers are allocated inside the settlement transaction
 (`sequences` table, `UPDATE ... RETURNING next_seq - 1`), so concurrent

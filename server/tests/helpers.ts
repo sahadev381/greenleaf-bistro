@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app';
@@ -8,9 +10,11 @@ import { branches, staff } from '../src/db/schema';
 export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://greenleaf:greenleaf_dev@localhost:5433/greenleaf_test';
 
+const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
+
 export async function setupTestDb() {
   const { db, pool } = createDb(TEST_DATABASE_URL);
-  await migrate(db, { migrationsFolder: './drizzle' });
+  await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
   const app = buildApp(db);
   await app.ready();
   return { db, pool, app };

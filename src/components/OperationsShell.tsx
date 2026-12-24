@@ -31,6 +31,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { ServerSyncBridge } from '../api/ServerSyncBridge';
 import { useRestaurant } from '../context/RestaurantContext';
 import { t, type I18nKey, type UiLang } from '../utils/i18n';
 import { OfflineSyncBanner, PWAInstallButton } from './PWAControls';
@@ -257,6 +258,7 @@ export function OperationsShell({ activeView, onNavigate, children }: Operations
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ServerSyncBridge />
             {branches.length > 0 && (
               <select
                 value={activeBranchId}

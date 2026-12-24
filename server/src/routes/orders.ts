@@ -5,6 +5,7 @@ import type { Database } from '../db';
 import { auditEvents, branches, invoices, orderItems, orders, payments } from '../db/schema';
 import { makeAuthenticate, requireRole } from '../auth/middleware';
 import { HttpError } from '../errors';
+import { publishChange } from '../events';
 import { allocateSequence } from '../sequences';
 import { buildFiscalInvoiceNo, getBsFiscalYear } from '../utils/fiscal';
 
@@ -116,6 +117,11 @@ export function registerOrderRoutes(app: FastifyInstance, db: Database) {
       return created;
     });
 
+    publishChange({
+      type: 'order.created',
+      at: new Date().toISOString(),
+      payload: { id: order.id, orderNumber: order.orderNumber, status: order.status },
+    });
     return reply.code(201).send({ order });
   });
 
@@ -196,6 +202,13 @@ export function registerOrderRoutes(app: FastifyInstance, db: Database) {
       return { invoice, replayed: false };
     });
 
+    if (!result.replayed) {
+      publishChange({
+        type: 'order.paid',
+        at: new Date().toISOString(),
+        payload: { id: result.invoice.orderId, fiscalInvoiceNo: result.invoice.fiscalInvoiceNo },
+      });
+    }
     return result;
   });
 
