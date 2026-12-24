@@ -1,5 +1,8 @@
 import cors from '@fastify/cors';
+import staticPlugin from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { Database } from './db';
 import { HttpError } from './errors';
 import { registerChangeFeed } from './events';
@@ -22,6 +25,21 @@ export function buildApp(
   void app.register(cors, { origin: true });
 
   app.get('/health', async () => ({ ok: true, service: 'greenleaf-api' }));
+
+  // Serve the built React frontend when dist/ exists (single-service deploys).
+  const staticDir = process.env.STATIC_DIR
+    ? path.resolve(process.env.STATIC_DIR)
+    : path.resolve(process.cwd(), 'dist');
+  if (existsSync(staticDir)) {
+    void app.register(staticPlugin, { root: staticDir, prefix: '/' });
+    // SPA fallback: unknown non-asset GET routes return index.html.
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.raw.url?.includes('.')) {
+        return reply.type('text/html').sendFile('index.html');
+      }
+      return reply.code(404).send({ error: 'not_found' });
+    });
+  }
 
   registerAuthRoutes(app, db);
   registerOrderRoutes(app, db);
