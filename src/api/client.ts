@@ -7,7 +7,19 @@
 
 import { db, doc, setDoc, type User } from '../localDb';
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:4000';
+const configuredApiBase = import.meta.env.VITE_API_URL as string | undefined;
+
+// In local dev the API runs on :4000 next to the Vite server; in production the
+// API is served from the same origin as the built frontend.
+const isLocalDevHost =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+  window.location.port !== '' &&
+  window.location.port !== '4000' &&
+  window.location.port !== '80' &&
+  window.location.port !== '443';
+
+const API_BASE = configuredApiBase || (isLocalDevHost ? 'http://localhost:4000' : '');
 const TOKEN_KEY = 'greenleaf_api_token';
 
 export interface ServerUser {
