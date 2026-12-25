@@ -18,4 +18,4 @@ RUN bun install --frozen-lockfile --cwd server && bun install --frozen-lockfile
 COPY server ./server
 COPY --from=web-build /app/dist ./dist
 EXPOSE 4000
-CMD ["sh", "-c", "bun server/src/db/migrate.ts && bun server/src/index.ts"]
+CMD ["sh", "-c", "bun server/src/db/migrate.ts && bun server/src/seed.ts && bun server/src/index.ts"]
