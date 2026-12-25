@@ -196,6 +196,8 @@ export function usernameFromEmail(email?: string | null): string {
 }
 
 export async function signInWithUsernamePassword(usernameOrEmail: string, password: string) {
+  // Re-probe: the first /health check can race the dev/prod server startup.
+  if (!isApiEnabled()) await detectApi();
   if (isApiEnabled()) {
     const res = await apiLogin(usernameOrEmail.trim(), password);
     return { user: toClientUser(res.user) };

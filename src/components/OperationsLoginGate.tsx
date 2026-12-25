@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { HERO_IMAGE_URL } from '../data/starterWorkbook';
-import { isOwnerSetupRequired, setupOwnerPassword, usernameFromEmail } from '../firebase';
+import { isOwnerSetupRequired, setupOwnerPassword, testConnection, usernameFromEmail } from '../firebase';
 import type { AppView } from '../types';
 
 interface OperationsLoginGateProps {
@@ -40,6 +40,17 @@ export function OperationsLoginGate({ onBackToStorefront }: OperationsLoginGateP
   const [ownerConfirm, setOwnerConfirm] = useState('');
   const [ownerSetupBusy, setOwnerSetupBusy] = useState(false);
   const [ownerSetupError, setOwnerSetupError] = useState<string | null>(null);
+
+  // The sync initializer can run before the API probe finishes; re-check afterwards.
+  useEffect(() => {
+    let mounted = true;
+    void testConnection().then(() => {
+      if (mounted) setOwnerSetupNeeded(isOwnerSetupRequired());
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const needsAuthProviderSetup =
     errorCode === 'auth/operation-not-allowed' ||
