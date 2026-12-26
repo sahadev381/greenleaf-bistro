@@ -16,5 +16,6 @@ const shutdown = async () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-await app.listen({ port, host: '0.0.0.0' });
+// Dual-stack listen so both `localhost` (::1) and 127.0.0.1 reach the API.
+await app.listen({ port, host: '::' });
 console.log(`Greenleaf API listening on http://localhost:${port}`);

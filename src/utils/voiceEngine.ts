@@ -5,6 +5,7 @@ class VoiceAnnouncementEngine {
   private speaking = false;
   private enabled = false;
   private rate = 1.0;
+  private volume = 0.85;
   private voiceURI = '';
   private lang: 'en-US' | 'ne-NP' = 'en-US';
   private audioCtx: AudioContext | null = null;
@@ -29,6 +30,14 @@ class VoiceAnnouncementEngine {
 
   public setRate(rate: number) {
     this.rate = Math.min(1.4, Math.max(0.75, rate));
+  }
+
+  public setVolume(volume: number) {
+    this.volume = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0.85));
+  }
+
+  public getVolume(): number {
+    return this.volume;
   }
 
   public setVoiceURI(uri: string) {
@@ -91,7 +100,7 @@ class VoiceAnnouncementEngine {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.11);
       gain.gain.setValueAtTime(0.0001, now + idx * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.12 * this.volume), now + idx * 0.11 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.25);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -146,6 +155,7 @@ class VoiceAnnouncementEngine {
         utterance.lang = chosen ? chosen.lang : this.lang === 'ne-NP' ? 'en-IN' : 'en-US';
         if (chosen) utterance.voice = chosen;
         utterance.rate = this.rate;
+        utterance.volume = this.volume;
         utterance.pitch = 1.0;
 
         const safetyTimer = setTimeout(resolve, 12000);

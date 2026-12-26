@@ -59,6 +59,28 @@
   background: #9AA8A1;
 }
 
+@keyframes display-ticker-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.display-ticker-track {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: display-ticker-scroll 34s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-ticker-track {
+    animation: none;
+  }
+}
+
 @media print {
   @page {
     size: 80mm auto;

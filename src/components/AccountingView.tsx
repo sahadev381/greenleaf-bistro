@@ -18,6 +18,8 @@ import {
 
 import { AgingReportPanel, ReconciliationPanel } from './AccountingExtras';
 import { ProfitabilityPanel } from './ProfitabilityPanel';
+import { CreditNotesAuditPanel } from './CreditNotesAuditPanel';
+import { CashierReconciliationPanel } from './CashierReconciliationPanel';
 
 type AcctTab =
   | 'pnl'
@@ -27,6 +29,7 @@ type AcctTab =
   | 'credit_notes'
   | 'aging'
   | 'reconcile'
+  | 'daily_recon'
   | 'aggregators'
   | 'expenses'
   | 'shift'
@@ -504,6 +507,7 @@ export function AccountingView() {
             ['credit_notes', `Credit Notes (${fCreditNotes.length})`],
             ['aging', 'Aging (30/60/90+)'],
             ['reconcile', 'Wallet/Bank Reconcile'],
+            ['daily_recon', 'Daily Cashier Variance'],
             ['aggregators', 'Aggregators'],
             ['tax', `${settings.taxLabel} Return`],
             ['shift', 'Cash Handover / Z-Report'],
@@ -681,44 +685,9 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* Tab: Credit Notes Register */}
+      {/* Tab: Credit Notes Register & Bill Print Copy Audit */}
       {tab === 'credit_notes' && (
-        <div className="bg-white border border-[#DCE3DF] rounded-xl overflow-x-auto">
-          <table className="w-full text-xs border-collapse">
-            <thead className="bg-[#EFF4F1] text-[#4B5B54]">
-              <tr>
-                <th className="px-4 py-2.5 text-left border-b border-r border-[#DCE3DF]">Credit Note #</th>
-                <th className="px-4 py-2.5 text-left border-b border-r border-[#DCE3DF]">BS Date</th>
-                <th className="px-4 py-2.5 text-left border-b border-r border-[#DCE3DF]">Orig. Invoice</th>
-                <th className="px-4 py-2.5 text-left border-b border-r border-[#DCE3DF]">Buyer</th>
-                <th className="px-4 py-2.5 text-left border-b border-r border-[#DCE3DF]">Reason</th>
-                <th className="px-4 py-2.5 text-right border-b border-r border-[#DCE3DF]">VAT Reversed</th>
-                <th className="px-4 py-2.5 text-right border-b border-[#DCE3DF]">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {fCreditNotes.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-[#6D7D76]">
-                    No Credit Notes issued in this period. Issue reversals from Sales &amp; Invoices.
-                  </td>
-                </tr>
-              ) : (
-                fCreditNotes.map((cn) => (
-                  <tr key={cn.id} className="hover:bg-[#F6F8F7]">
-                    <td className="px-4 py-2.5 font-mono font-semibold text-[#B91C1C] border-b border-r border-[#DCE3DF]">{cn.creditNoteNo}</td>
-                    <td className="px-4 py-2.5 font-mono border-b border-r border-[#DCE3DF]">{cn.bsDate}</td>
-                    <td className="px-4 py-2.5 font-mono border-b border-r border-[#DCE3DF]">{cn.originalInvoiceNo}</td>
-                    <td className="px-4 py-2.5 border-b border-r border-[#DCE3DF]">{cn.customerName}</td>
-                    <td className="px-4 py-2.5 border-b border-r border-[#DCE3DF] text-[#4B5B54]">{cn.reason}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums border-b border-r border-[#DCE3DF]">{formatMoney(cn.vatAmount)}</td>
-                    <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums border-b border-[#DCE3DF]">{formatMoney(cn.total)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <CreditNotesAuditPanel filteredCreditNotes={fCreditNotes} filteredOrders={fOrders} />
       )}
 
       {/* Tab: Aggregator Payout Reconciliation */}
@@ -1166,6 +1135,8 @@ export function AccountingView() {
       {tab === 'aging' && <AgingReportPanel />}
 
       {tab === 'reconcile' && <ReconciliationPanel />}
+
+      {tab === 'daily_recon' && <CashierReconciliationPanel />}
     </div>
   );
 }

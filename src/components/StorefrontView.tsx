@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Tag,
   Trash2,
+  Tv,
   X,
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
@@ -324,6 +325,14 @@ export function StorefrontView({ onNavigate }: StorefrontViewProps) {
                   {frontpage.heroSecondaryCta}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onNavigate('public_display')}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-[#DCE3DF] bg-white text-[#047857] text-sm font-medium hover:bg-[#ECFDF5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Tv className="w-4 h-4" />
+                TV Display Demo
+              </button>
             </div>
           </div>
 
@@ -519,9 +528,12 @@ export function StorefrontView({ onNavigate }: StorefrontViewProps) {
               {frontpage.instagramHandle ? ` · ${frontpage.instagramHandle}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5">
+            <button onClick={() => onNavigate('public_display')} className="hover:text-[#047857] cursor-pointer">TV Display</button>
+            <button onClick={() => onNavigate('kiosk')} className="hover:text-[#047857] cursor-pointer">Kiosk</button>
             <button onClick={() => onNavigate('track')} className="hover:text-[#047857] cursor-pointer">Track Order</button>
             <button onClick={() => onNavigate('table_qr', { tableNumber: 4 })} className="hover:text-[#047857] cursor-pointer">Table QR</button>
+            <button onClick={() => onNavigate('saas_pricing')} className="hover:text-[#047857] font-semibold text-[#047857] cursor-pointer">SaaS Pricing</button>
             <button onClick={() => onNavigate('dashboard')} className="hover:text-[#047857] cursor-pointer">Operations Login</button>
           </div>
         </div>

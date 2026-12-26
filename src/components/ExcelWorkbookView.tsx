@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { useHotel } from '../context/HotelContext';
+import { RecipeCostingCalculator } from './RecipeCostingCalculator';
 import {
   KITCHEN_STATIONS,
   MENU_CATEGORIES,
@@ -40,6 +41,7 @@ type SheetTab =
   | 'Orders'
   | 'Inventory'
   | 'Recipes'
+  | 'Recipe Costing'
   | 'Tables'
   | 'Coupons'
   | 'Daily Sales'
@@ -54,6 +56,7 @@ const SHEET_TABS: SheetTab[] = [
   'Orders',
   'Inventory',
   'Recipes',
+  'Recipe Costing',
   'Tables',
   'Coupons',
   'Daily Sales',
@@ -482,6 +485,8 @@ export function ExcelWorkbookView() {
               </tbody>
             </table>
           )}
+
+          {activeTab === 'Recipe Costing' && <RecipeCostingCalculator />}
 
           {activeTab === 'Coupons' && (
             <table className="w-full border-collapse text-xs">

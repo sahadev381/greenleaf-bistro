@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
+import { useSaas } from '../context/SaasContext';
 import { PromoBroadcastPanel } from './PromoBroadcastPanel';
 import { getLoyaltyTier, LOYALTY_MEMBER_TIERS } from '../utils/loyalty';
 import { isValidPanNumber } from '../utils/nepal';
@@ -41,6 +42,8 @@ export function CustomersView() {
     notify,
   } = useRestaurant();
 
+  const { isFeatureEnabled } = useSaas();
+  const whatsappEnabled = isFeatureEnabled('whatsappPromo');
   const [crmTab, setCrmTab] = useState<'directory' | 'broadcast'>('directory');
   const [query, setQuery] = useState('');
   const [segmentFilter, setSegmentFilter] = useState<'all' | CustomerSegment>('all');
@@ -201,15 +204,17 @@ export function CustomersView() {
               <Users className="w-3.5 h-3.5" />
               Directory &amp; Khata
             </button>
-            <button
-              onClick={() => setCrmTab('broadcast')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                crmTab === 'broadcast' ? 'bg-[#047857] text-white' : 'text-[#4B5B54]'
-              }`}
-            >
-              <Megaphone className="w-3.5 h-3.5" />
-              Promo Broadcast
-            </button>
+            {whatsappEnabled && (
+              <button
+                onClick={() => setCrmTab('broadcast')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  crmTab === 'broadcast' ? 'bg-[#047857] text-white' : 'text-[#4B5B54]'
+                }`}
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                Promo Broadcast
+              </button>
+            )}
           </div>
 
           <button
@@ -222,7 +227,7 @@ export function CustomersView() {
         </div>
       </div>
 
-      {crmTab === 'broadcast' ? (
+      {crmTab === 'broadcast' && whatsappEnabled ? (
         <PromoBroadcastPanel />
       ) : (
         <>

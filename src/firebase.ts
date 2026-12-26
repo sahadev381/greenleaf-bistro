@@ -137,9 +137,10 @@ export async function setupOwnerPassword(password: string): Promise<void> {
 export function onAuthStateChanged(_auth: unknown, cb: (user: User | null) => void): () => void {
   let localUser: User | null = null;
   let serverUser: User | null = null;
-  let apiReady = isApiEnabled();
+  let disposed = false;
+  let restoreInFlight = false;
 
-  const emit = () => cb(apiReady && getApiToken() ? serverUser : localUser ?? serverUser);
+  const emit = () => cb(isApiEnabled() && getApiToken() ? serverUser : (localUser ?? serverUser));
 
   const unsubLocal = onLocalAuthStateChanged(null, (u) => {
     localUser = u;
@@ -150,20 +151,32 @@ export function onAuthStateChanged(_auth: unknown, cb: (user: User | null) => vo
     emit();
   });
 
-  // Probe API availability and restore any server session.
-  void detectApi().then((ok) => {
-    apiReady = ok;
-    if (ok) {
-      void apiMe().then((u) => {
+  // Probe API availability and restore any server session. The first probe can
+  // race server startup, so retry until the API answers (or we are unsubscribed).
+  const restoreSession = async () => {
+    if (restoreInFlight || disposed) return;
+    restoreInFlight = true;
+    try {
+      const ok = await detectApi();
+      if (disposed) return;
+      if (ok && getApiToken() && !serverUser) {
+        const u = await apiMe();
+        if (disposed) return;
         serverUser = u ? toClientUser(u) : null;
-        emit();
-      });
-    } else {
+      }
       emit();
+    } finally {
+      restoreInFlight = false;
     }
-  });
+  };
+  void restoreSession();
+  const interval = setInterval(() => {
+    void restoreSession();
+  }, 3000);
 
   return () => {
+    disposed = true;
+    clearInterval(interval);
     unsubLocal();
     unsubServer();
   };

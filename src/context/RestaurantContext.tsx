@@ -477,25 +477,29 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
         setAuthChecking(true);
         const emailLower = (nextUser.email || '').toLowerCase();
         try {
-          const [staffSnap, adminSnap, inviteSnap] = await Promise.all([
+          const [staffRes, adminRes, inviteRes] = await Promise.allSettled([
             getDoc(doc(db, 'staff', nextUser.uid)),
             getDoc(doc(db, 'admins', nextUser.uid)),
             nextUser.emailVerified && emailLower
               ? getDoc(doc(db, 'staffInvites', emailLower))
               : Promise.resolve(null),
           ]);
-          const staffActive = staffSnap.exists() && staffSnap.data().active === true;
+          const staffSnap = staffRes.status === 'fulfilled' ? staffRes.value : null;
+          const adminSnap = adminRes.status === 'fulfilled' ? adminRes.value : null;
+          const inviteSnap = inviteRes.status === 'fulfilled' ? inviteRes.value : null;
+
+          const staffActive = Boolean(staffSnap?.exists() && staffSnap.data().active === true);
           const inviteActive = Boolean(
             nextUser.emailVerified && inviteSnap && inviteSnap.exists() && inviteSnap.data()?.active === true
           );
-          const resolvedRole: StaffRole | null = staffActive
+          const resolvedRole: StaffRole | null = staffActive && staffSnap
             ? ((staffSnap.data()?.role as StaffRole) ?? null)
             : inviteActive && inviteSnap?.exists()
               ? ((inviteSnap.data()?.role as StaffRole) ?? null)
               : null;
           setIsStaffDoc(staffActive || inviteActive);
           setStaffRoleDoc(resolvedRole);
-          setIsAdminDoc(adminSnap.exists());
+          setIsAdminDoc(Boolean(adminSnap?.exists()));
         } catch (err) {
           console.error('Staff authorization check failed:', err);
           setIsStaffDoc(false);
@@ -516,7 +520,8 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const isBootstrappedOwner = useMemo(() => {
-    return Boolean(user?.emailVerified && user.email === ADMIN_EMAIL);
+    const email = (user?.email || '').trim().toLowerCase();
+    return Boolean(user?.emailVerified && email === ADMIN_EMAIL.toLowerCase());
   }, [user]);
 
   const isAdmin = useMemo(() => {

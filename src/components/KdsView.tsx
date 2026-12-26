@@ -1,12 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BedDouble, CheckCircle2, Clock, Flame, MessageCircle, Printer, Utensils, Volume2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BedDouble,
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Clock,
+  Flame,
+  MessageCircle,
+  Printer,
+  SlidersHorizontal,
+  Utensils,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { useHotel } from '../context/HotelContext';
 import { computeMealPlanForecast } from '../utils/hotel';
 import { adToBs } from '../utils/nepal';
 import { t, type UiLang } from '../utils/i18n';
 import { buildWhatsAppReadyUrl } from '../utils/whatsapp';
+import {
+  loadKdsChimeSettings,
+  playKdsChime,
+  saveKdsChimeSettings,
+  unlockKdsAudio,
+  type KdsChimeSettings,
+} from '../utils/kdsChime';
+import { voiceEngine } from '../utils/voiceEngine';
 import { KITCHEN_STATIONS, type OrderRecord, type OrderStatus } from '../types';
+import { StaffPinSwitcher } from './StaffPinSwitcher';
+import { KdsAudioSettingsPanel } from './KdsAudioSettingsPanel';
 
 function formatElapsed(createdAt: Date, nowMs: number): { label: string; minutes: number } {
   const diffSec = Math.max(0, Math.floor((nowMs - createdAt.getTime()) / 1000));
@@ -19,7 +42,7 @@ function formatElapsed(createdAt: Date, nowMs: number): { label: string; minutes
 }
 
 export function KdsView() {
-  const { menu, orders, settings, advanceOrderStatus, speakTest } = useRestaurant();
+  const { menu, orders, settings, advanceOrderStatus, speakTest, notify } = useRestaurant();
   const { activeCheckedInReservations, kpis } = useHotel();
   const mealForecast = useMemo(
     () => computeMealPlanForecast(activeCheckedInReservations),
@@ -29,11 +52,134 @@ export function KdsView() {
   const [showCompleted, setShowCompleted] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
   const [slipOrder, setSlipOrder] = useState<{ order: OrderRecord; kind: 'KOT' | 'BOT' } | null>(null);
+  const [chimeSettings, setChimeSettings] = useState<KdsChimeSettings>(() => loadKdsChimeSettings());
+  const [chimeOpen, setChimeOpen] = useState(false);
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set());
+  const [recentAlert, setRecentAlert] = useState<{
+    orderNumber: number;
+    kind: 'table_qr' | 'takeaway' | 'standard';
+    label: string;
+    isBarOnly: boolean;
+  } | null>(null);
+  const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  const overdueAlertedRef = useRef<Set<string>>(new Set());
+
+  const updateChimeSettings = (patch: Partial<KdsChimeSettings>) => {
+    setChimeSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveKdsChimeSettings(next);
+      voiceEngine.setVolume(next.voiceVolume);
+      return next;
+    });
+  };
+
+  // Keep shared voiceEngine volume aligned with KDS voice volume slider
+  useEffect(() => {
+    voiceEngine.setVolume(chimeSettings.voiceVolume);
+  }, [chimeSettings.voiceVolume]);
+
+  // Unlock browser AudioContext automatically on the first user interaction inside KDS
+  useEffect(() => {
+    const unlock = () => unlockKdsAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Automatically chime with distinct tones on incoming Table QR, Takeaway, or standard KDS orders
+  useEffect(() => {
+    const currentNew = orders.filter((o) => o.status === 'new');
+    if (seenOrderIdsRef.current === null) {
+      seenOrderIdsRef.current = new Set(currentNew.map((o) => o.id));
+      return;
+    }
+    const arrived = currentNew.filter((o) => {
+      if (seenOrderIdsRef.current!.has(o.id)) return false;
+      if (stationFilter !== 'All' && !o.items.some((i) => i.station === stationFilter)) return false;
+      return true;
+    });
+    currentNew.forEach((o) => seenOrderIdsRef.current!.add(o.id));
+    if (arrived.length === 0) return;
+
+    const classifyOrder = (o: OrderRecord): 'table_qr' | 'takeaway' | 'standard' => {
+      if (o.source === 'table_qr') return 'table_qr';
+      if (o.fulfillment === 'pickup') return 'takeaway';
+      return 'standard';
+    };
+
+    const primaryOrder =
+      arrived.find((o) => o.source === 'table_qr') ||
+      arrived.find((o) => o.fulfillment === 'pickup') ||
+      arrived[0];
+    const orderKind = classifyOrder(primaryOrder);
+    const hasOnlyBar = arrived.every((o) => o.items.every((i) => i.station === 'Espresso Bar'));
+
+    const shouldChime =
+      chimeSettings.enabled &&
+      (orderKind === 'table_qr'
+        ? chimeSettings.alertTableQr
+        : orderKind === 'takeaway'
+          ? chimeSettings.alertTakeaway
+          : true);
+
+    if (shouldChime) {
+      playKdsChime(chimeSettings, { orderKind, isBarOrder: hasOnlyBar });
+    }
+
+    const label =
+      orderKind === 'table_qr'
+        ? `Table QR${primaryOrder.tableNumber ? ` · Table ${primaryOrder.tableNumber}` : ''}`
+        : orderKind === 'takeaway'
+          ? 'Takeaway / Pickup'
+          : primaryOrder.tableNumber
+            ? `Table ${primaryOrder.tableNumber}`
+            : primaryOrder.fulfillment;
+
+    setRecentAlert({
+      orderNumber: primaryOrder.orderNumber,
+      kind: orderKind,
+      label,
+      isBarOnly: hasOnlyBar,
+    });
+
+    setHighlightedIds((prev) => {
+      const next = new Set(prev);
+      arrived.forEach((o) => next.add(o.id));
+      return next;
+    });
+    const timer = setTimeout(() => {
+      setHighlightedIds((prev) => {
+        const next = new Set(prev);
+        arrived.forEach((o) => next.delete(o.id));
+        return next;
+      });
+      setRecentAlert(null);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [orders, stationFilter, chimeSettings]);
+
+  // Play an urgent chime once when an active ticket crosses 14 minutes
+  useEffect(() => {
+    if (!chimeSettings.enabled || !chimeSettings.overdueAlert) return;
+    const overdueNew = orders.filter((o) => {
+      if (o.status === 'ready' || o.status === 'served' || o.status === 'cancelled') return false;
+      if (overdueAlertedRef.current.has(o.id)) return false;
+      if (stationFilter !== 'All' && !o.items.some((i) => i.station === stationFilter)) return false;
+      const mins = Math.floor((nowMs - o.createdAt.getTime()) / 60000);
+      return mins >= 14;
+    });
+    if (overdueNew.length === 0) return;
+    overdueNew.forEach((o) => overdueAlertedRef.current.add(o.id));
+    playKdsChime(chimeSettings, { isOverdue: true, repeats: 1 });
+  }, [nowMs, orders, stationFilter, chimeSettings]);
 
   const tickets = useMemo(() => {
     return orders
@@ -77,6 +223,11 @@ export function KdsView() {
   };
 
   const announceTicket = (order: OrderRecord) => {
+    if (!chimeSettings.voiceAlertsEnabled) {
+      notify('Voice alerts are muted in Audio Alerts settings.', 'amber');
+      return;
+    }
+    voiceEngine.setVolume(chimeSettings.voiceVolume);
     if (settings.voiceLang === 'ne-NP') {
       const target = order.tableNumber ? `टेबल ${order.tableNumber}` : 'टेकअवे';
       speakTest(`अर्डर नम्बर ${order.orderNumber}, ${target} तयार भयो।`);
@@ -97,12 +248,105 @@ export function KdsView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-sm font-mono tabular-nums bg-white border border-[#DCE3DF] rounded-lg px-4 py-2">
-          <span className="text-[#121A16]">New: <strong>{counts.new}</strong></span>
-          <span className="text-[#B45309]">Prep: <strong>{counts.preparing}</strong></span>
-          <span className="text-[#047857]">Ready: <strong>{counts.ready}</strong></span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <StaffPinSwitcher
+            contextLabel="KDS"
+            onSwitch={(op) => notify(`Switched active KDS operator to ${op.name}`)}
+          />
+          <div className="flex items-center gap-4 text-sm font-mono tabular-nums bg-white border border-[#DCE3DF] rounded-lg px-4 py-2">
+            <span className="text-[#121A16]">New: <strong>{counts.new}</strong></span>
+            <span className="text-[#B45309]">Prep: <strong>{counts.preparing}</strong></span>
+            <span className="text-[#047857]">Ready: <strong>{counts.ready}</strong></span>
+          </div>
+
+          <button
+            onClick={() => {
+              const nextEnabled = !chimeSettings.enabled;
+              updateChimeSettings({ enabled: nextEnabled });
+              if (nextEnabled) {
+                unlockKdsAudio();
+                playKdsChime({ ...chimeSettings, enabled: true }, { repeats: 1 });
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+              chimeSettings.enabled
+                ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
+                : 'bg-white border-[#DCE3DF] text-[#6D7D76]'
+            }`}
+            title="Toggle KDS incoming order chime"
+          >
+            {chimeSettings.enabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+            {chimeSettings.enabled ? 'Chime On' : 'Chime Off'}
+          </button>
+
+          <button
+            onClick={() => {
+              unlockKdsAudio();
+              setChimeOpen((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+              chimeOpen
+                ? 'bg-[#121A16] border-[#121A16] text-white'
+                : 'bg-white border-[#DCE3DF] text-[#121A16] hover:bg-[#EFF4F1]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Audio Alerts
+          </button>
         </div>
       </div>
+
+      {chimeOpen && (
+        <KdsAudioSettingsPanel
+          settings={chimeSettings}
+          voiceLang={settings.voiceLang || 'en-US'}
+          onUpdate={updateChimeSettings}
+          onClose={() => setChimeOpen(false)}
+          onTestVoice={(sample) => speakTest(sample)}
+          notify={notify}
+        />
+      )}
+
+      {recentAlert && (
+        <div
+          className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+            recentAlert.kind === 'table_qr'
+              ? 'bg-[#ECFDF5] border-[#047857] text-[#064E3B]'
+              : recentAlert.kind === 'takeaway'
+                ? 'bg-[#FFFBEB] border-[#D97706] text-[#92400E]'
+                : 'bg-white border-[#047857] text-[#121A16]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 text-sm">
+            <Bell className="w-4 h-4 shrink-0" />
+            <span className="font-semibold font-mono tabular-nums">
+              New Order #{recentAlert.orderNumber}
+            </span>
+            <span className="opacity-70">·</span>
+            <span className="font-medium">{recentAlert.label}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() =>
+                playKdsChime(chimeSettings, {
+                  orderKind: recentAlert.kind,
+                  isBarOrder: recentAlert.isBarOnly,
+                })
+              }
+              className="px-3 py-1.5 rounded-lg bg-white border border-current/20 text-xs font-semibold cursor-pointer"
+            >
+              Replay Chime
+            </button>
+            <button
+              onClick={() => setRecentAlert(null)}
+              aria-label="Dismiss incoming order alert"
+              className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {settings.propertyMode !== 'restaurant' && kpis.occupiedCount > 0 && (
         <div className="bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -185,10 +429,13 @@ export function KdsView() {
             const hasBar = order.items.some((i) => i.station === 'Espresso Bar');
             const bsLabel = order.bsDate || adToBs(order.createdAt).iso;
 
+            const isHighlighted = highlightedIds.has(order.id);
             return (
               <div
                 key={order.id}
-                className={`bg-white border rounded-xl overflow-hidden flex flex-col ${borderClass}`}
+                className={`bg-white border rounded-xl overflow-hidden flex flex-col transition-shadow ${borderClass} ${
+                  isHighlighted ? 'ring-2 ring-[#047857] ring-offset-2' : ''
+                }`}
               >
                 <div
                   className={`px-4 py-3 border-b border-[#DCE3DF] flex items-center justify-between gap-2 ${

@@ -4,6 +4,7 @@ import { Banknote, CalendarCheck, Download, Plus, Users } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { adToBs } from '../utils/nepal';
 import type { StaffAdvanceEntry, StaffAttendanceEntry } from '../types';
+import { NepalPayrollPanel } from './NepalPayrollPanel';
 
 export function StaffHrView() {
   const {
@@ -401,53 +402,14 @@ export function StaffHrView() {
       )}
 
       {tab === 'payroll' && (
-        <div className="bg-white border border-[#DCE3DF] rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F6F8F7] text-[#4B5B54] uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="px-4 py-2.5">Staff</th>
-                  <th className="px-4 py-2.5 text-right">Present Days</th>
-                  <th className="px-4 py-2.5 text-right">Base Salary</th>
-                  <th className="px-4 py-2.5 text-right">Bonus</th>
-                  <th className="px-4 py-2.5 text-right">Tips Share</th>
-                  <th className="px-4 py-2.5 text-right">Peshki Deducted</th>
-                  <th className="px-4 py-2.5 text-right">Net Payable</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DCE3DF]">
-                {payrollRows.map((row) => (
-                  <tr key={row.email} className="hover:bg-[#F6F8F7]">
-                    <td className="px-4 py-2.5 font-semibold text-[#121A16]">{row.name}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.days}</td>
-                    <td className="px-4 py-2.5 text-right">
-                      <input
-                        type="number"
-                        value={baseSalaries[row.email] ?? '22000'}
-                        onChange={(e) =>
-                          setBaseSalaries((prev) => ({ ...prev, [row.email]: e.target.value }))
-                        }
-                        className="w-24 px-2 py-1 text-right rounded border border-[#DCE3DF] font-mono text-xs"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-[#047857] tabular-nums">
-                      {formatMoney(row.bonus)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-[#047857] tabular-nums">
-                      {formatMoney(row.tipShare)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-[#B91C1C] tabular-nums">
-                      -{formatMoney(row.peshki)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold text-[#121A16] tabular-nums">
-                      {formatMoney(row.netPayable)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <NepalPayrollPanel
+          roster={payrollRows}
+          selectedDate={selectedDate}
+          baseSalaries={baseSalaries}
+          onChangeBaseSalary={(email, value) =>
+            setBaseSalaries((prev) => ({ ...prev, [email]: value }))
+          }
+        />
       )}
     </div>
   );

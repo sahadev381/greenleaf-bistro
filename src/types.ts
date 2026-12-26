@@ -94,7 +94,13 @@ export type AppView =
   | 'hotel_night_audit'
   | 'hotel_kyc_register'
   | 'hotel_banquet'
-  | 'hotel_qr';
+  | 'hotel_qr'
+  | 'saas_admin'
+  | 'saas_pricing'
+  | 'delivery'
+  | 'public_display'
+  | 'kiosk'
+  | 'customer_screen';
 
 export interface MenuItem {
   id: string;
@@ -731,7 +737,7 @@ export const DEFAULT_SETTINGS: RestaurantSettings = {
 
 export const DEFAULT_FRONTPAGE: FrontpageConfig = {
   bannerEnabled: true,
-  bannerText: 'Morning Bakehouse Drop: Use code MORNING10 for 10% off orders above $10.',
+  bannerText: 'Morning Bakehouse Drop: Use code MORNING10 for 10% off orders above NPR 1,000.',
   heroEyebrow: 'Seasonal kitchen · Daily bakehouse · Live menu',
   heroTitle: 'Fresh plates, espresso, and effortless ordering.',
   heroSubtitle: 'Customize every dish or drink with milk choices and add-ons, order for pickup or delivery, or reserve a sunlit table in seconds.',
@@ -747,10 +753,10 @@ export const DEFAULT_FRONTPAGE: FrontpageConfig = {
   storyEnabled: true,
   storyTitle: 'Crafted from local farms, synced straight to our kitchen.',
   storyBody: 'Every morning our bakers pull laminated croissants and sourdough loaves straight from the hearth while our kitchen prepares seasonal grain bowls and cold-pressed tonics using ingredients from trusted regional farms.',
-  contactPhone: '(555) 204-8820',
-  contactEmail: 'hello@greenleafbistro.com',
-  instagramHandle: '@greenleafbistro',
-  footerNote: '© Greenleaf Bistro. Freshly made daily.',
+  contactPhone: '+977 01-5528410',
+  contactEmail: 'hello@greenleafbistro.com.np',
+  instagramHandle: '@greenleafbistro.np',
+  footerNote: '© Greenleaf Bistro Nepal. Freshly made daily.',
 };
 
 export const CUSTOMER_SEGMENTS: CustomerSegment[] = ['Regular', 'VIP', 'Corporate', 'Wholesale'];
@@ -1030,4 +1036,302 @@ export interface RoomBookingRequest {
   status: 'pending' | 'confirmed' | 'declined';
   assignedReservationId?: string;
   createdAt: Date;
+}
+
+// ==========================================
+// SAAS SUPER-ADMIN CONTROL PANEL TYPES
+// ==========================================
+
+export type SaasPlanId =
+  | 'trial'
+  | 'starter_cafe'
+  | 'pro_restaurant'
+  | 'hotel_suite'
+  | 'enterprise';
+
+export type SaasTenantStatus =
+  | 'trial'
+  | 'active'
+  | 'past_due'
+  | 'suspended'
+  | 'churned';
+
+export type SaasBillingCycle = 'monthly' | 'annual';
+
+export type SaasPaymentMethod = 'fonepay' | 'esewa' | 'khalti' | 'bank' | 'cash';
+
+export interface SaasFeatureFlags {
+  hotelPms: boolean;
+  qrOrdering: boolean;
+  accountingIrd: boolean;
+  whatsappPromo: boolean;
+  banquetEvents: boolean;
+  onlineStorefront: boolean;
+}
+
+export interface SaasPlanDef {
+  id: SaasPlanId;
+  name: string;
+  nameNp: string;
+  tagline: string;
+  monthlyPriceNpr: number;
+  annualPriceNpr: number;
+  maxBranches: number;
+  maxStaff: number;
+  maxRooms: number;
+  features: SaasFeatureFlags;
+}
+
+export interface SaasTenant {
+  id: string;
+  slug: string;
+  businessName: string;
+  businessNameNp?: string;
+  ownerName: string;
+  ownerEmail: string;
+  phone: string;
+  city: string;
+  panVatNo?: string;
+  propertyType: PropertyMode;
+  planId: SaasPlanId;
+  billingCycle: SaasBillingCycle;
+  monthlyPriceNpr: number;
+  status: SaasTenantStatus;
+  trialEndsAt?: string;
+  renewalDate: string;
+  maxBranches: number;
+  maxStaff: number;
+  maxRooms: number;
+  features: SaasFeatureFlags;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SaasInvoice {
+  id: string;
+  invoiceNo: string;
+  tenantId: string;
+  tenantName: string;
+  planId: SaasPlanId;
+  billingCycle: SaasBillingCycle;
+  periodLabel: string;
+  amountNpr: number;
+  paymentMethod: SaasPaymentMethod;
+  paymentRef?: string;
+  paymentProofNote?: string;
+  status: 'pending' | 'paid' | 'overdue' | 'void';
+  dueDate: string;
+  paidAt?: string;
+  bsDate: string;
+  createdAt: Date;
+}
+
+export const SAAS_PLANS: SaasPlanDef[] = [
+  {
+    id: 'trial',
+    name: 'Free Trial',
+    nameNp: 'निःशुल्क ट्रायल',
+    tagline: '14-day full sandbox evaluation',
+    monthlyPriceNpr: 0,
+    annualPriceNpr: 0,
+    maxBranches: 1,
+    maxStaff: 5,
+    maxRooms: 10,
+    features: {
+      hotelPms: true,
+      qrOrdering: true,
+      accountingIrd: true,
+      whatsappPromo: true,
+      banquetEvents: false,
+      onlineStorefront: true,
+    },
+  },
+  {
+    id: 'starter_cafe',
+    name: 'Starter Cafe',
+    nameNp: 'स्टार्टर क्याफे',
+    tagline: 'POS, KDS & Table QR for single cafés',
+    monthlyPriceNpr: 1999,
+    annualPriceNpr: 19990,
+    maxBranches: 1,
+    maxStaff: 6,
+    maxRooms: 0,
+    features: {
+      hotelPms: false,
+      qrOrdering: true,
+      accountingIrd: false,
+      whatsappPromo: false,
+      banquetEvents: false,
+      onlineStorefront: true,
+    },
+  },
+  {
+    id: 'pro_restaurant',
+    name: 'Pro Restaurant',
+    nameNp: 'प्रो रेस्टुरेन्ट',
+    tagline: 'Multi-branch POS, IRD Tax & WhatsApp CRM',
+    monthlyPriceNpr: 3999,
+    annualPriceNpr: 39990,
+    maxBranches: 3,
+    maxStaff: 20,
+    maxRooms: 0,
+    features: {
+      hotelPms: false,
+      qrOrdering: true,
+      accountingIrd: true,
+      whatsappPromo: true,
+      banquetEvents: false,
+      onlineStorefront: true,
+    },
+  },
+  {
+    id: 'hotel_suite',
+    name: 'Hotel & Resort Suite',
+    nameNp: 'होटल र रिसोर्ट सुइट',
+    tagline: 'Full Restaurant OS + Hotel PMS, KYC & Banquet',
+    monthlyPriceNpr: 6999,
+    annualPriceNpr: 69990,
+    maxBranches: 5,
+    maxStaff: 50,
+    maxRooms: 60,
+    features: {
+      hotelPms: true,
+      qrOrdering: true,
+      accountingIrd: true,
+      whatsappPromo: true,
+      banquetEvents: true,
+      onlineStorefront: true,
+    },
+  },
+  {
+    id: 'enterprise',
+    name: 'Enterprise Multi-Site',
+    nameNp: 'इन्टरप्राइज ग्रुप',
+    tagline: 'Hotel groups & chains with priority SLA',
+    monthlyPriceNpr: 12999,
+    annualPriceNpr: 129990,
+    maxBranches: 25,
+    maxStaff: 200,
+    maxRooms: 300,
+    features: {
+      hotelPms: true,
+      qrOrdering: true,
+      accountingIrd: true,
+      whatsappPromo: true,
+      banquetEvents: true,
+      onlineStorefront: true,
+    },
+  },
+];
+
+export interface SaasTrialRequest {
+  id: string;
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  email: string;
+  city: string;
+  propertyType: 'restaurant' | 'hotel' | 'both';
+  planId: SaasPlanId;
+  billingCycle: SaasBillingCycle;
+  notes?: string;
+  status: 'pending' | 'approved' | 'dismissed';
+  convertedTenantId?: string;
+  createdAt: Date;
+}
+
+export type RiderKind = 'in_house' | 'pathao' | 'foodmandu';
+export type DispatchStatus = 'queued' | 'assigned' | 'picked_up' | 'delivered';
+
+export interface DeliveryRider {
+  id: string;
+  name: string;
+  phone: string;
+  vehicleNo: string;
+  kind: RiderKind;
+  active: boolean;
+}
+
+export interface DeliveryDispatchRecord {
+  orderId: string;
+  riderId?: string;
+  riderName?: string;
+  status: DispatchStatus;
+  etaMins?: number;
+  codAmount: number;
+  codCollected: boolean;
+  codSettled: boolean;
+  dispatchedAt?: string;
+  deliveredAt?: string;
+}
+
+export interface HeldPosTab {
+  id: string;
+  label: string;
+  fulfillment: FulfillmentType;
+  tableNumber: number;
+  customerName: string;
+  customerPan: string;
+  discountPct: number;
+  cart: CartItem[];
+  savedAt: string;
+}
+
+export interface TvPairingToken {
+  id: string;
+  orderNumber: number;
+  fulfillment: FulfillmentType;
+  tableNumber?: number;
+  itemCount: number;
+  status: OrderStatus;
+  updatedAtMs: number;
+}
+
+export interface TvPairingDoc {
+  pairCode: string;
+  restaurantName: string;
+  active: boolean;
+  tokens: TvPairingToken[];
+  updatedAtMs: number;
+}
+
+export interface CustomerScreenCartLine {
+  cartKey: string;
+  name: string;
+  nameNp?: string;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  modifiersLabel?: string;
+}
+
+export interface CustomerScreenPayload {
+  restaurantName: string;
+  currencySymbol: string;
+  mode: 'idle' | 'cart' | 'payment' | 'thankyou';
+  fulfillment: FulfillmentType;
+  tableNumber?: number;
+  lines: CustomerScreenCartLine[];
+  subtotal: number;
+  discount: number;
+  serviceCharge: number;
+  tax: number;
+  tip: number;
+  total: number;
+  paymentMethod?: 'fonepay' | 'esewa' | 'khalti' | 'bank' | 'cash' | 'card' | 'split';
+  qrPayload?: string;
+  esewaId?: string;
+  khaltiId?: string;
+  bankAccountInfo?: string;
+  fonepayLabel?: string;
+  lastOrderNumber?: number;
+  updatedAtMs: number;
+}
+
+export interface OperatorProfile {
+  id: string;
+  name: string;
+  role: StaffRole;
+  pin: string; // 4-digit quick-switch PIN on shared tablet
 }

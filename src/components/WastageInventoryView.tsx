@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Scale, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Scale, ShoppingCart, Trash2 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import type { WastageLogEntry } from '../types';
 
@@ -13,7 +13,19 @@ const REASONS: WastageLogEntry['reason'][] = [
 ];
 
 export function WastageInventoryView() {
-  const { inventory, recipes, orders, wastageLogs, formatMoney, saveWastageLog } = useRestaurant();
+  const {
+    inventory,
+    recipes,
+    orders,
+    wastageLogs,
+    suppliers,
+    purchases,
+    settings,
+    formatMoney,
+    saveWastageLog,
+    savePurchaseOrder,
+    notify,
+  } = useRestaurant();
 
   const [tab, setTab] = useState<'wastage' | 'variance'>('wastage');
   const [selectedSku, setSelectedSku] = useState(inventory[0]?.sku || '');
@@ -22,11 +34,73 @@ export function WastageInventoryView() {
   const [notes, setNotes] = useState('');
   const [physicalCounts, setPhysicalCounts] = useState<Record<string, string>>({});
 
+  const [draftingSupplier, setDraftingSupplier] = useState<string | null>(null);
   const selectedItem = inventory.find((i) => i.sku === selectedSku) || inventory[0];
   const totalWastageLoss = useMemo(
     () => wastageLogs.reduce((sum, w) => sum + w.totalCost, 0),
     [wastageLogs]
   );
+
+  // Low-stock alerts grouped by supplier name for 1-click PO drafts
+  const lowStockItems = useMemo(
+    () => inventory.filter((i) => i.onHand <= i.reorderLevel),
+    [inventory]
+  );
+
+  const lowStockBySupplier = useMemo(() => {
+    const groups = new Map<string, typeof lowStockItems>();
+    for (const item of lowStockItems) {
+      const supName = item.supplier?.trim() || suppliers[0]?.name || 'General Supplier';
+      const arr = groups.get(supName) || [];
+      arr.push(item);
+      groups.set(supName, arr);
+    }
+    return Array.from(groups.entries());
+  }, [lowStockItems, suppliers]);
+
+  const handleDraftPo = async (supplierName: string, items: typeof lowStockItems) => {
+    setDraftingSupplier(supplierName);
+    try {
+      const matchedSup = suppliers.find(
+        (s) => s.name.toLowerCase() === supplierName.toLowerCase()
+      ) || suppliers[0];
+      const poItems = items.map((inv) => {
+        const targetStock = Math.max(inv.reorderLevel * 2, inv.reorderLevel + 5);
+        const qty = Math.max(1, Math.ceil(targetStock - inv.onHand));
+        return {
+          sku: inv.sku,
+          ingredient: inv.ingredient,
+          unit: inv.unit,
+          qty,
+          unitCost: inv.unitCost,
+          taxRate: 0,
+        };
+      });
+      const subtotal = poItems.reduce((s, l) => s + l.qty * l.unitCost, 0);
+      const today = new Date().toISOString().slice(0, 10);
+      const poNumber = `${settings.poPrefix || 'PO-'}${1001 + purchases.length}`;
+      await savePurchaseOrder({
+        poNumber,
+        supplierId: matchedSup?.id || `SUP_${supplierName.toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 12)}`,
+        supplierName: matchedSup?.name || supplierName,
+        supplierPan: matchedSup?.taxId || undefined,
+        orderDate: today,
+        expectedDate: today,
+        items: poItems,
+        subtotal: Number(subtotal.toFixed(2)),
+        taxAmount: 0,
+        total: Number(subtotal.toFixed(2)),
+        amountPaid: 0,
+        paymentMethod: 'unpaid',
+        paymentStatus: 'unpaid',
+        status: 'draft',
+        notes: `Auto-drafted from Low-Stock Alert (${items.length} item${items.length > 1 ? 's' : ''})`,
+      });
+      notify(`Draft ${poNumber} created for ${matchedSup?.name || supplierName} (${items.length} low-stock items).`);
+    } finally {
+      setDraftingSupplier(null);
+    }
+  };
 
   // Theoretical recipe consumption from non-cancelled orders
   const varianceRows = useMemo(() => {
@@ -138,6 +212,60 @@ export function WastageInventoryView() {
           </p>
         </div>
       </div>
+
+      {/* Low-Stock Alerts & 1-Click Supplier PO Draft */}
+      {lowStockItems.length > 0 && (
+        <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#92400E]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div>
+                <h2 className="font-display text-sm font-bold">
+                  Low-Stock Reorder Alerts ({lowStockItems.length} item{lowStockItems.length > 1 ? 's' : ''} below threshold)
+                </h2>
+                <p className="text-[11px] text-[#B45309]">
+                  Create a draft Purchase Order for any supplier in 1 click. Review &amp; send under Purchases (PO).
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {lowStockBySupplier.map(([supName, items]) => (
+              <div
+                key={supName}
+                className="bg-white border border-[#FDE68A] rounded-lg p-3 flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-[#121A16] truncate">{supName}</p>
+                  <ul className="space-y-0.5 text-[11px] text-[#4B5B54]">
+                    {items.slice(0, 4).map((inv) => (
+                      <li key={inv.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate">{inv.ingredient}</span>
+                        <span className="font-mono text-[#B91C1C] shrink-0 tabular-nums">
+                          {inv.onHand}/{inv.reorderLevel} {inv.unit}
+                        </span>
+                      </li>
+                    ))}
+                    {items.length > 4 && (
+                      <li className="text-[10px] text-[#6D7D76]">+{items.length - 4} more item(s)</li>
+                    )}
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  disabled={draftingSupplier === supName}
+                  onClick={() => void handleDraftPo(supName, items)}
+                  className="w-full py-1.5 rounded-md bg-[#047857] text-white text-[11px] font-semibold hover:bg-[#065F46] inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  {draftingSupplier === supName ? 'Creating...' : `Draft PO (${items.length})`}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'wastage' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

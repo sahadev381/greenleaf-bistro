@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  CalendarClock,
   GitMerge,
   Grid,
   Move,
@@ -9,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
+import { ReservationsWaitlistPanel } from './ReservationsWaitlistPanel';
 import type { DiningTable, TableZone } from '../types';
 import { TABLE_ZONES } from '../types';
 
@@ -24,6 +26,7 @@ export function FloorMapView() {
   } = useRestaurant();
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [floorTab, setFloorTab] = useState<'map' | 'reservations'>('map');
   const [zoneFilter, setZoneFilter] = useState<TableZone | 'All'>('All');
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [targetTableId, setTargetTableId] = useState<string>('');
@@ -151,19 +154,52 @@ export function FloorMapView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#121A16]">Visual Table Floor Map</h1>
+          <h1 className="font-display text-2xl font-bold text-[#121A16]">
+            {floorTab === 'map' ? 'Visual Table Floor Map' : 'Reservations & Waitlist Board'}
+          </h1>
           <p className="text-sm text-[#4B5B54]">
-            Drag tables to match your dining room. Click any table to transfer, merge, or split its bill.
+            {floorTab === 'map'
+              ? 'Drag tables to match your dining room. Click any table to transfer, merge, or split its bill.'
+              : 'Manage table bookings, walk-in waitlist, table assignments, and 1-click WhatsApp ready alerts.'}
           </p>
         </div>
-        <button
-          onClick={resetGridLayout}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DCE3DF] bg-white text-xs font-medium text-[#121A16] hover:bg-[#EFF4F1] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Grid className="w-3.5 h-3.5 text-[#047857]" />
-          Auto Arrange
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1 bg-white border border-[#DCE3DF] p-1 rounded-xl">
+            <button
+              onClick={() => setFloorTab('map')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                floorTab === 'map' ? 'bg-[#047857] text-white' : 'text-[#4B5B54]'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+              Floor Map
+            </button>
+            <button
+              onClick={() => setFloorTab('reservations')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                floorTab === 'reservations' ? 'bg-[#047857] text-white' : 'text-[#4B5B54]'
+              }`}
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+              Reservations &amp; Waitlist
+            </button>
+          </div>
+          {floorTab === 'map' && (
+            <button
+              onClick={resetGridLayout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DCE3DF] bg-white text-xs font-medium text-[#121A16] hover:bg-[#EFF4F1] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Grid className="w-3.5 h-3.5 text-[#047857]" />
+              Auto Arrange
+            </button>
+          )}
+        </div>
       </div>
+
+      {floorTab === 'reservations' ? (
+        <ReservationsWaitlistPanel />
+      ) : (
+        <>
 
       {/* Zone Tabs & Legend */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#DCE3DF] rounded-xl p-3">
@@ -403,6 +439,8 @@ export function FloorMapView() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
